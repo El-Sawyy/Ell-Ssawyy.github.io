@@ -24,6 +24,10 @@
         .tab-inactive { color: #64748b; border-bottom: 2px solid transparent; hover:border-gray-300; }
         .modal-enter { opacity: 0; transform: scale(0.95); }
         .modal-enter-active { opacity: 1; transform: scale(1); transition: all 0.2s ease-out; }
+        /* Heatmap Grid Styles */
+        .heatmap-grid { display: grid; grid-template-columns: 40px repeat(24, 1fr); gap: 2px; }
+        .heatmap-cell { height: 24px; border-radius: 2px; transition: all 0.2s; position: relative; }
+        .heatmap-cell:hover { transform: scale(1.1); z-index: 10; box-shadow: 0 2px 4px rgba(0,0,0,0.1); border: 1px solid rgba(0,0,0,0.2); }
     </style>
 </head>
 <body class="text-gray-800 h-screen flex flex-col overflow-hidden text-sm">
@@ -50,9 +54,11 @@
             <div class="flex space-x-6" id="navTabs">
                 <button onclick="switchTab('overview')" class="tab-active pb-1 px-1 transition-colors outline-none" data-tab="overview">Overview</button>
                 <button onclick="switchTab('agents')" class="tab-inactive pb-1 px-1 transition-colors outline-none" data-tab="agents">Agent Performance</button>
-                <button onclick="switchTab('agentFocus')" class="tab-inactive pb-1 px-1 transition-colors outline-none" data-tab="agentFocus">Individual Agent</button>
+                <button onclick="switchTab('agentFocus')" class="tab-inactive pb-1 px-1 transition-colors outline-none" data-tab="agentFocus">Individual</button>
                 <button onclick="switchTab('insights')" class="tab-inactive pb-1 px-1 transition-colors outline-none" data-tab="insights">Insights & Channels</button>
                 <button onclick="switchTab('types')" class="tab-inactive pb-1 px-1 transition-colors outline-none" data-tab="types">Request Types</button>
+                <button onclick="switchTab('action')" class="tab-inactive pb-1 px-1 transition-colors outline-none relative" data-tab="action">Action Center <span id="pendingBadge" class="absolute -top-1 -right-3 bg-yellow-500 text-white text-[9px] px-1.5 rounded-full hidden">0</span></button>
+                <button onclick="switchTab('advanced')" class="tab-inactive pb-1 px-1 transition-colors outline-none" data-tab="advanced">Advanced Analytics</button>
                 <button onclick="switchTab('data')" class="tab-inactive pb-1 px-1 transition-colors outline-none" data-tab="data" style="display: none;">Data Manager</button>
                 <button onclick="switchTab('uploads')" class="tab-inactive pb-1 px-1 transition-colors outline-none" data-tab="uploads" style="display: none;">Uploads</button>
             </div>
@@ -146,6 +152,28 @@
                 </div>
             </div>
 
+            <!-- Customer Reachability Filter (Multi-Select) -->
+            <div class="p-4 border-b border-gray-100 shrink-0">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1"><i class="ph ph-user-check"></i> Customer Reachability</h2>
+                    <button onclick="toggleAllReachability()" class="text-[10px] text-blue-600 hover:text-blue-800 font-bold bg-blue-50 px-2 py-1 rounded transition-colors">Toggle All</button>
+                </div>
+                <div class="flex flex-col gap-2 pl-1">
+                    <label class="flex items-center gap-2 cursor-pointer group">
+                        <input type="checkbox" value="responsive" class="reachability-filter-cb w-3.5 h-3.5 text-blue-600 rounded cursor-pointer border-gray-300" checked>
+                        <span class="text-xs text-gray-700 group-hover:text-gray-900 transition-colors">Responsive</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer group">
+                        <input type="checkbox" value="unresponsive" class="reachability-filter-cb w-3.5 h-3.5 text-blue-600 rounded cursor-pointer border-gray-300" checked>
+                        <span class="text-xs text-gray-700 group-hover:text-gray-900 transition-colors">Unresponsive</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer group">
+                        <input type="checkbox" value="unspecified" class="reachability-filter-cb w-3.5 h-3.5 text-blue-600 rounded cursor-pointer border-gray-300" checked>
+                        <span class="text-xs text-gray-700 group-hover:text-gray-900 transition-colors">Unspecified (Legacy)</span>
+                    </label>
+                </div>
+            </div>
+
             <!-- Date Filter -->
             <div class="p-4 border-b border-gray-100 shrink-0">
                 <h2 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1"><i class="ph ph-calendar-blank"></i> Date Range</h2>
@@ -199,22 +227,34 @@
                 <!-- Summary KPI Cards -->
                 <div class="grid grid-cols-4 gap-4">
                     <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200">
-                        <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider mb-1">Total Cases</p>
+                        <div class="flex justify-between items-start mb-1">
+                            <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider">Total Cases</p>
+                            <span id="trendTotal" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">-</span>
+                        </div>
                         <h3 class="text-2xl font-bold text-gray-900" id="kpiTotalCases">0</h3>
                     </div>
                     <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 relative overflow-hidden">
                         <div class="absolute right-0 top-0 bottom-0 w-2 bg-green-500"></div>
-                        <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider mb-1">Prevented / Saved</p>
+                        <div class="flex justify-between items-start mb-1">
+                            <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider">Prevented / Saved</p>
+                            <span id="trendSaved" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">-</span>
+                        </div>
                         <h3 class="text-2xl font-bold text-green-600" id="kpiSavedCases">0</h3>
                     </div>
                     <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 relative overflow-hidden">
                         <div class="absolute right-0 top-0 bottom-0 w-2 bg-yellow-400"></div>
-                        <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider mb-1" title="Excluded from retention math">Pending Cases</p>
+                        <div class="flex justify-between items-start mb-1">
+                            <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider" title="Excluded from retention math">Pending Cases</p>
+                            <span id="trendPending" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">-</span>
+                        </div>
                         <h3 class="text-2xl font-bold text-yellow-600" id="kpiPendingCases">0</h3>
                     </div>
                     <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 relative overflow-hidden">
                         <div class="absolute right-0 top-0 bottom-0 w-2 bg-blue-600"></div>
-                        <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider mb-1" title="Based on resolved cases only">Overall Retention Rate</p>
+                        <div class="flex justify-between items-start mb-1">
+                            <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider" title="Based on resolved cases only">Overall Retention Rate</p>
+                            <span id="trendRate" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">-</span>
+                        </div>
                         <h3 class="text-2xl font-bold text-blue-600" id="kpiRetentionRate">0%</h3>
                     </div>
                 </div>
@@ -242,9 +282,22 @@
             <div id="tab-agents" class="tab-pane hidden flex-col gap-6 h-[calc(100vh-140px)] pb-6">
                 <!-- View 1: Leaderboard -->
                 <div id="agentLeaderboardView" class="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full overflow-hidden">
-                    <div class="px-5 py-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
-                        <h3 class="text-sm font-bold text-gray-900">Agent Performance Leaderboard</h3>
-                        <span class="text-xs text-gray-500 bg-white px-2 py-1 rounded border border-gray-200 shadow-sm">Click any agent to jump to their specific profile tab</span>
+                    <div class="px-5 py-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center flex-wrap gap-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-gray-900">Agent Performance Leaderboard</h3>
+                            <span class="text-xs text-gray-500">Click any agent to jump to their specific profile tab</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs font-semibold text-gray-600">Customer Reachability:</label>
+                            <select class="reachability-quick-select text-xs border border-gray-300 rounded-md px-2.5 py-1.5 outline-none bg-white cursor-pointer shadow-sm focus:border-blue-500">
+                                <option value="all">All Tickets (Including Legacy)</option>
+                                <option value="responsive">Responsive</option>
+                                <option value="unresponsive">Unresponsive</option>
+                                <option value="both_tagged">Responsive & Unresponsive Only</option>
+                                <option value="unspecified">Unspecified (Legacy Only)</option>
+                                <option value="custom" hidden>Custom Selection</option>
+                            </select>
+                        </div>
                     </div>
                     <div class="overflow-y-auto flex-1 custom-scrollbar">
                         <table class="w-full text-left border-collapse">
@@ -267,14 +320,27 @@
 
             <!-- TAB 2.5: INDIVIDUAL AGENT FOCUS -->
             <div id="tab-agentFocus" class="tab-pane hidden flex-col gap-6 pb-6">
-                <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex justify-between items-center shrink-0">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex justify-between items-center flex-wrap gap-4 shrink-0">
                     <div>
                         <h3 class="text-lg font-bold text-gray-900">Individual Agent Analysis</h3>
                         <p class="text-xs text-gray-500 mt-1">Filter down to a single agent to view their complete performance dashboard.</p>
                     </div>
-                    <select id="agentFocusSelect" class="text-sm border border-gray-300 rounded p-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white w-72 cursor-pointer shadow-sm">
-                        <option value="">-- Select an Agent --</option>
-                    </select>
+                    <div class="flex items-center gap-3 flex-wrap">
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs font-semibold text-gray-600">Customer Reachability:</label>
+                            <select class="reachability-quick-select text-sm border border-gray-300 rounded p-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white cursor-pointer shadow-sm">
+                                <option value="all">All Tickets (Including Legacy)</option>
+                                <option value="responsive">Responsive</option>
+                                <option value="unresponsive">Unresponsive</option>
+                                <option value="both_tagged">Responsive & Unresponsive Only</option>
+                                <option value="unspecified">Unspecified (Legacy Only)</option>
+                                <option value="custom" hidden>Custom Selection</option>
+                            </select>
+                        </div>
+                        <select id="agentFocusSelect" class="text-sm border border-gray-300 rounded p-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white w-72 cursor-pointer shadow-sm">
+                            <option value="">-- Select an Agent --</option>
+                        </select>
+                    </div>
                 </div>
 
                 <!-- Agent Focus KPIs -->
@@ -337,8 +403,27 @@
 
             <!-- TAB 3: INSIGHTS & CHANNELS -->
             <div id="tab-insights" class="tab-pane hidden flex-col gap-6">
-                <!-- Top Row: Channels -->
-                <div class="grid grid-cols-2 gap-6">
+                <!-- Insights Filter Bar -->
+                <div class="bg-white px-5 py-3.5 rounded-xl shadow-sm border border-gray-200 flex justify-between items-center flex-wrap gap-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-gray-900">Retention Insights & Channel Breakdown</h3>
+                        <p class="text-xs text-gray-500">Filter insights by Customer Reachability to compare Responsive vs. Unresponsive outcomes.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <label class="text-xs font-semibold text-gray-600">Customer Reachability:</label>
+                        <select class="reachability-quick-select text-xs border border-gray-300 rounded-md px-2.5 py-1.5 outline-none bg-white cursor-pointer shadow-sm focus:border-blue-500">
+                            <option value="all">All Tickets (Including Legacy)</option>
+                            <option value="responsive">Responsive</option>
+                            <option value="unresponsive">Unresponsive</option>
+                            <option value="both_tagged">Responsive & Unresponsive Only</option>
+                            <option value="unspecified">Unspecified (Legacy Only)</option>
+                            <option value="custom" hidden>Custom Selection</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Top Row: Channels & Reachability Summary -->
+                <div class="grid grid-cols-3 gap-6">
                     <div class="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col overflow-hidden">
                         <div class="bg-gray-50 px-5 py-4 border-b border-gray-200">
                             <h3 class="text-sm font-bold text-gray-900">Channel Performance</h3>
@@ -348,10 +433,10 @@
                             <table class="w-full text-left border-collapse whitespace-nowrap">
                                 <thead>
                                     <tr class="text-xs text-gray-500 uppercase tracking-wider bg-white">
-                                        <th class="py-3 px-5 font-semibold border-b border-gray-100">Channel</th>
-                                        <th class="py-3 px-5 font-semibold text-center border-b border-gray-100">Total</th>
-                                        <th class="py-3 px-5 font-semibold text-center border-b border-gray-100">Saved</th>
-                                        <th class="py-3 px-5 font-semibold text-right border-b border-gray-100">Rate</th>
+                                        <th class="py-3 px-4 font-semibold border-b border-gray-100">Channel</th>
+                                        <th class="py-3 px-4 font-semibold text-center border-b border-gray-100">Total</th>
+                                        <th class="py-3 px-4 font-semibold text-center border-b border-gray-100">Saved</th>
+                                        <th class="py-3 px-4 font-semibold text-right border-b border-gray-100">Rate</th>
                                     </tr>
                                 </thead>
                                 <tbody id="channelTableBody" class="divide-y divide-gray-100 text-sm">
@@ -359,6 +444,7 @@
                             </table>
                         </div>
                     </div>
+
                     <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
                         <div class="flex justify-between items-center mb-4">
                             <div>
@@ -367,6 +453,27 @@
                         </div>
                         <div class="w-full h-48 relative">
                             <canvas id="channelChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col overflow-hidden">
+                        <div class="bg-gray-50 px-5 py-4 border-b border-gray-200">
+                            <h3 class="text-sm font-bold text-gray-900">Customer Reachability Breakdown</h3>
+                            <p class="text-xs text-gray-500">Responsive vs. Unresponsive retention</p>
+                        </div>
+                        <div class="p-0 flex-1">
+                            <table class="w-full text-left border-collapse whitespace-nowrap">
+                                <thead>
+                                    <tr class="text-xs text-gray-500 uppercase tracking-wider bg-white">
+                                        <th class="py-3 px-4 font-semibold border-b border-gray-100">Reachability</th>
+                                        <th class="py-3 px-4 font-semibold text-center border-b border-gray-100">Total</th>
+                                        <th class="py-3 px-4 font-semibold text-center border-b border-gray-100">Saved</th>
+                                        <th class="py-3 px-4 font-semibold text-right border-b border-gray-100">Rate</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="reachabilityTableBody" class="divide-y divide-gray-100 text-sm">
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
@@ -455,6 +562,94 @@
                     </div>
                 </div>
             </div>
+            
+            <!-- NEW TAB: ACTION CENTER (PENDING CASES) -->
+            <div id="tab-action" class="tab-pane hidden flex-col h-full gap-4">
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 flex flex-col h-full overflow-hidden">
+                    <div class="px-5 py-4 border-b border-gray-100 bg-yellow-50/50 flex justify-between items-center shrink-0">
+                        <div>
+                            <h3 class="text-sm font-bold text-gray-900 flex items-center gap-2"><i class="ph ph-clock-countdown text-yellow-600 text-lg"></i> Action Center: Pending Cases</h3>
+                            <p class="text-xs text-gray-500 mt-0.5">Tickets marked as 'Pending', sorted oldest to newest to help you prioritize follow-ups.</p>
+                        </div>
+                    </div>
+                    <div class="flex-1 overflow-auto custom-scrollbar p-0">
+                        <table class="w-full text-left border-collapse whitespace-nowrap">
+                            <thead class="sticky top-0 bg-white shadow-sm z-10">
+                                <tr class="text-xs text-gray-500 uppercase tracking-wider bg-gray-50">
+                                    <th class="py-3 px-5 font-semibold border-b border-gray-200">Days Pending</th>
+                                    <th class="py-3 px-5 font-semibold border-b border-gray-200">Effective Date</th>
+                                    <th class="py-3 px-5 font-semibold border-b border-gray-200">Ticket ID</th>
+                                    <th class="py-3 px-5 font-semibold border-b border-gray-200">Agent</th>
+                                    <th class="py-3 px-5 font-semibold border-b border-gray-200">Reachability</th>
+                                    <th class="py-3 px-5 font-semibold border-b border-gray-200">Reason</th>
+                                    <th class="py-3 px-5 font-semibold border-b border-gray-200 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="actionCenterTableBody" class="divide-y divide-gray-100 text-sm">
+                                <!-- Data injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- NEW TAB: ADVANCED ANALYTICS (HEATMAPS) -->
+            <div id="tab-advanced" class="tab-pane hidden flex-col gap-6 pb-6">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col">
+                    <div class="mb-6 flex justify-between items-start">
+                        <div>
+                            <h3 class="text-sm font-bold text-gray-900">Cancellation Volume Heatmap (Time of Day vs Day of Week)</h3>
+                            <p class="text-xs text-gray-500 mt-1">Discover exactly when customers are requesting cancellations based on your local timezone to optimize shift scheduling.</p>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs text-gray-500">
+                            <span>Low Volume</span>
+                            <div class="flex gap-0.5">
+                                <div class="w-4 h-4 rounded-sm bg-blue-50"></div>
+                                <div class="w-4 h-4 rounded-sm bg-blue-200"></div>
+                                <div class="w-4 h-4 rounded-sm bg-blue-400"></div>
+                                <div class="w-4 h-4 rounded-sm bg-blue-600"></div>
+                                <div class="w-4 h-4 rounded-sm bg-blue-800"></div>
+                            </div>
+                            <span>High Volume</span>
+                        </div>
+                    </div>
+                    
+                    <div class="overflow-x-auto pb-4">
+                        <div class="min-w-[800px]">
+                            <!-- Heatmap Header (Hours) -->
+                            <div class="heatmap-grid mb-1">
+                                <div></div> <!-- Spacer for Y-axis labels -->
+                                <div class="text-[9px] text-gray-400 text-center">12am</div>
+                                <div class="text-[9px] text-gray-400 text-center">1am</div>
+                                <div class="text-[9px] text-gray-400 text-center">2am</div>
+                                <div class="text-[9px] text-gray-400 text-center">3am</div>
+                                <div class="text-[9px] text-gray-400 text-center">4am</div>
+                                <div class="text-[9px] text-gray-400 text-center">5am</div>
+                                <div class="text-[9px] text-gray-400 text-center">6am</div>
+                                <div class="text-[9px] text-gray-400 text-center">7am</div>
+                                <div class="text-[9px] text-gray-400 text-center">8am</div>
+                                <div class="text-[9px] text-gray-400 text-center">9am</div>
+                                <div class="text-[9px] text-gray-400 text-center">10am</div>
+                                <div class="text-[9px] text-gray-400 text-center">11am</div>
+                                <div class="text-[9px] text-gray-400 text-center">12pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">1pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">2pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">3pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">4pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">5pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">6pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">7pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">8pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">9pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">10pm</div>
+                                <div class="text-[9px] text-gray-400 text-center">11pm</div>
+                            </div>
+                            <!-- Heatmap Body injected via JS -->
+                            <div id="heatmapContainer" class="flex flex-col gap-1"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
             <!-- TAB 4: DATA MANAGER -->
             <div id="tab-data" class="tab-pane hidden flex-col h-full gap-4">
@@ -467,7 +662,7 @@
                         <div class="flex items-center gap-3">
                             <div class="relative">
                                 <i class="ph ph-magnifying-glass absolute left-2.5 top-1.5 text-gray-400 text-sm"></i>
-                                <input type="text" id="dataManagerSearch" placeholder="Search Order ID or Ticket ID..." class="text-xs border border-gray-300 rounded pl-7 pr-2 py-1.5 outline-none bg-white w-52 focus:border-blue-50 transition-colors">
+                                <input type="text" id="dataManagerSearch" placeholder="Search Order ID or Ticket ID..." class="text-xs border border-gray-300 rounded pl-7 pr-2 py-1.5 outline-none bg-white w-52 focus:border-blue-500 transition-colors">
                             </div>
                             <select id="dataManagerStatusFilter" class="text-xs border border-gray-300 rounded px-2 py-1.5 outline-none bg-white cursor-pointer">
                                 <option value="all">All Statuses</option>
@@ -491,6 +686,7 @@
                                     <th class="py-2 px-4 font-semibold border-b border-gray-200">Ticket ID</th>
                                     <th class="py-2 px-4 font-semibold border-b border-gray-200">Agent</th>
                                     <th class="py-2 px-4 font-semibold border-b border-gray-200">Channel</th>
+                                    <th class="py-2 px-4 font-semibold border-b border-gray-200">Reachability</th>
                                     <th class="py-2 px-4 font-semibold border-b border-gray-200">Req Type</th>
                                     <th class="py-2 px-4 font-semibold border-b border-gray-200">Reason / Prevention</th>
                                     <th class="py-2 px-4 font-semibold border-b border-gray-200">Status</th>
@@ -588,6 +784,15 @@
                     <div class="col-span-1 border-t border-gray-100 pt-3 mt-1">
                         <label class="block text-xs font-semibold text-gray-700 mb-1">Request Type</label>
                         <input type="text" id="formRequestType" placeholder="e.g. Order Return..." class="w-full text-sm border border-gray-300 rounded p-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                    </div>
+
+                    <div class="col-span-2">
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Customer Reachability</label>
+                        <select id="formReachability" class="w-full text-sm border border-gray-300 rounded p-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white">
+                            <option value="Unspecified">Unspecified</option>
+                            <option value="Responsive">Responsive</option>
+                            <option value="Unresponsive">Unresponsive</option>
+                        </select>
                     </div>
 
                     <div class="col-span-2">
@@ -719,6 +924,37 @@
             return 'MX';
         }
 
+        // Robust extractor for Customer Reachability column
+        function extractReachability(rawRow) {
+            let rawVal = '';
+            for (const key of Object.keys(rawRow)) {
+                const cleanKey = key.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+                if (
+                    cleanKey === 'customer reachability' ||
+                    cleanKey === 'reachability' ||
+                    cleanKey.includes('reachabil')
+                ) {
+                    rawVal = String(rawRow[key] || '').trim();
+                    break;
+                }
+            }
+            const lower = rawVal.toLowerCase();
+            if (lower === 'unresponsive' || lower === 'not responsive' || lower === 'non-responsive') return 'Unresponsive';
+            if (lower === 'responsive') return 'Responsive';
+            return 'Unspecified';
+        }
+
+        function getReachabilityBadge(reachVal) {
+            const clean = String(reachVal || 'Unspecified').trim();
+            if (clean.toLowerCase() === 'responsive') {
+                return '<span class="bg-teal-100 text-teal-700 px-2 py-0.5 rounded text-[10px] font-bold">Responsive</span>';
+            }
+            if (clean.toLowerCase() === 'unresponsive') {
+                return '<span class="bg-orange-100 text-orange-700 px-2 py-0.5 rounded text-[10px] font-bold">Unresponsive</span>';
+            }
+            return '<span class="text-gray-400 text-[10px]">Unspecified</span>';
+        }
+
         // Global State
         let globalDataMap = new Map(); 
         let uniqueReasons = new Set();
@@ -829,7 +1065,7 @@
             window.switchTab = function(tabId) {
                 currentActiveTab = tabId;
                 document.querySelectorAll('#navTabs button').forEach(btn => {
-                    btn.className = btn.dataset.tab === tabId ? 'tab-active pb-1 px-1 transition-colors outline-none' : 'tab-inactive pb-1 px-1 transition-colors outline-none';
+                    btn.className = btn.dataset.tab === tabId ? 'tab-active pb-1 px-1 transition-colors outline-none relative' : 'tab-inactive pb-1 px-1 transition-colors outline-none relative';
                 });
                 document.querySelectorAll('.tab-pane').forEach(pane => {
                     pane.classList.add('hidden'); pane.classList.remove('flex');
@@ -875,7 +1111,6 @@
             document.getElementById('startDateFilter')?.addEventListener('change', refreshDashboard);
             document.getElementById('endDateFilter')?.addEventListener('change', refreshDashboard);
             
-            // Multi-Select Team Filter Event Listeners
             document.querySelectorAll('.team-filter-cb').forEach(cb => {
                 cb.addEventListener('change', refreshDashboard);
             });
@@ -887,7 +1122,6 @@
                 refreshDashboard();
             };
 
-            // Multi-Select Channel Filter Event Listeners
             document.querySelectorAll('.channel-filter-cb').forEach(cb => {
                 cb.addEventListener('change', refreshDashboard);
             });
@@ -898,8 +1132,55 @@
                 checkboxes.forEach(cb => cb.checked = !allChecked);
                 refreshDashboard();
             };
+
+            function syncReachabilityDropdowns() {
+                const checkboxes = Array.from(document.querySelectorAll('.reachability-filter-cb'));
+                const checkedSet = new Set(checkboxes.filter(cb => cb.checked).map(cb => cb.value));
+                let dropdownVal = 'custom';
+                if (checkedSet.size === 3) {
+                    dropdownVal = 'all';
+                } else if (checkedSet.size === 1) {
+                    dropdownVal = Array.from(checkedSet)[0];
+                } else if (checkedSet.size === 2 && checkedSet.has('responsive') && checkedSet.has('unresponsive')) {
+                    dropdownVal = 'both_tagged';
+                }
+
+                document.querySelectorAll('.reachability-quick-select').forEach(sel => {
+                    sel.value = dropdownVal;
+                });
+            }
+
+            document.querySelectorAll('.reachability-filter-cb').forEach(cb => {
+                cb.addEventListener('change', () => {
+                    syncReachabilityDropdowns();
+                    refreshDashboard();
+                });
+            });
+
+            window.toggleAllReachability = function() {
+                const checkboxes = document.querySelectorAll('.reachability-filter-cb');
+                const allChecked = Array.from(checkboxes).every(cb => cb.checked);
+                checkboxes.forEach(cb => cb.checked = !allChecked);
+                syncReachabilityDropdowns();
+                refreshDashboard();
+            };
+
+            document.querySelectorAll('.reachability-quick-select').forEach(sel => {
+                sel.addEventListener('change', (e) => {
+                    const val = e.target.value;
+                    const checkboxes = document.querySelectorAll('.reachability-filter-cb');
+                    if (val === 'all') {
+                        checkboxes.forEach(cb => cb.checked = true);
+                    } else if (val === 'both_tagged') {
+                        checkboxes.forEach(cb => cb.checked = (cb.value === 'responsive' || cb.value === 'unresponsive'));
+                    } else if (val !== 'custom') {
+                        checkboxes.forEach(cb => cb.checked = (cb.value === val));
+                    }
+                    syncReachabilityDropdowns();
+                    refreshDashboard();
+                });
+            });
             
-            // Search Input for Reasons Filter
             document.getElementById('reasonSearchInput')?.addEventListener('input', (e) => {
                 const term = e.target.value.toLowerCase();
                 const items = document.querySelectorAll('.reason-item');
@@ -945,12 +1226,10 @@
 
                 let filteredData = baseData;
                 
-                // Apply Status Filter
                 if (filterVal === 'true') filteredData = filteredData.filter(t => t._isSaved && !t._isPending);
                 else if (filterVal === 'false') filteredData = filteredData.filter(t => !t._isSaved && !t._isPending);
                 else if (filterVal === 'pending') filteredData = filteredData.filter(t => t._isPending);
                 
-                // Apply Search Filter
                 if (searchVal) {
                     filteredData = filteredData.filter(t => {
                         const orderId = String(t['Order ID'] || '').toLowerCase();
@@ -964,7 +1243,6 @@
                     return;
                 }
 
-                // Map exactly what needs to be downloaded
                 const exportArray = filteredData.map(row => {
                     const formatDateTime = (dateStrOrMs) => {
                         if (!dateStrOrMs) return '';
@@ -981,6 +1259,7 @@
                         'Order ID': row['Order ID'] || '',
                         'Freshchat Conversation ID': row['Freshchat Conversation ID'] || '',
                         'Order Request Channel': row._channel || '',
+                        'Customer Reachability': row._reachability || row['Customer Reachability'] || 'Unspecified',
                         'Order Request Type': row._requestType || '',
                         'Cancellation & Return Reason': row._cleanReason,
                         'New Prevention Reason': row._preventionReason || '',
@@ -989,7 +1268,6 @@
                     };
                 });
 
-                // Use SheetJS to create Excel File
                 const worksheet = XLSX.utils.json_to_sheet(exportArray);
                 const workbook = XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(workbook, worksheet, "Filtered_Data");
@@ -1104,7 +1382,6 @@
                      btn.className = "bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg transition-colors w-full mt-4 flex justify-center items-center gap-2";
                      btn.innerHTML = `<i class="ph ph-cloud-arrow-up text-xl"></i> Upload Data to Start`;
                      btn.onclick = () => document.getElementById('csvFileInput').click();
-                     // Only show if Admin
                      if (!isAdmin) btn.style.display = 'none';
                      document.getElementById('emptyStateBox')?.appendChild(btn);
                  } else {
@@ -1163,7 +1440,6 @@
             const batchId = 'BATCH_' + Date.now();
             const batchDate = new Date().toISOString();
             
-            // Build Map for Order IDs mapping to their existing Ticket IDs for DB conflict checks
             const existingOrderMap = new Map();
             globalDataMap.forEach(row => {
                 if(row['Order ID'] && row['Order ID'].trim() !== '') {
@@ -1187,17 +1463,17 @@
                 const isPending = (pStr === 'pending');
                 const isSaved = (pStr === 'true' || pStr === 'yes' || pStr === '1');
 
-                // DYNAMIC EFFECTIVE DATE LOGIC
-                let rawCreated = rawRow['Created date'] || rawRow['created_date'] || '';
-                let parsedDate = new Date(rawCreated);
-                if (isNaN(parsedDate.getTime())) parsedDate = new Date();
+                let rawCreated = String(rawRow['Created date'] || rawRow['created_date'] || '').trim();
+                let rawPrevention = String(rawRow['Prevention Status At'] || rawRow['prevention_status_at'] || '').trim();
+                if (rawPrevention.includes('###')) rawPrevention = '';
                 
-                let rawPrevention = rawRow['Prevention Status At'] || rawRow['prevention_status_at'] || '';
-                if (rawPrevention) {
-                    let prevDate = new Date(rawPrevention);
-                    if (!isNaN(prevDate.getTime())) {
-                        parsedDate = prevDate;
-                    }
+                let parsedDate;
+                if (rawPrevention && !isNaN(new Date(rawPrevention).getTime())) {
+                    parsedDate = new Date(rawPrevention);
+                } else if (rawCreated && !isNaN(new Date(rawCreated).getTime())) {
+                    parsedDate = new Date(rawCreated);
+                } else {
+                    parsedDate = new Date();
                 }
                 
                 let cleanReason = (rawRow['Cancellation & Return Reason'] || 'Unspecified').trim();
@@ -1208,6 +1484,7 @@
                 
                 const channel = String(rawRow['Order Request Channel'] || rawRow['Source'] || 'Chat').trim();
                 const prevReason = String(rawRow['New Prevention Reason'] || '').trim();
+                const reachability = extractReachability(rawRow);
 
                 let reqTypeRaw = String(rawRow['Order Request Type'] || 'Unknown').trim();
                 let lowerReqType = reqTypeRaw.toLowerCase();
@@ -1225,6 +1502,7 @@
                     'Cancellation & Return Reason': cleanReason,
                     'New Prevention Reason': prevReason,
                     'Order Request Channel': channel,
+                    'Customer Reachability': reachability,
                     'Order Request Type': reqTypeRaw,
                     'Status': rawRow['Status'] || '',
                     'New Request Prevented': rawRow['New Request Prevented'] || '',
@@ -1233,6 +1511,7 @@
                     '_cleanReason': cleanReason,
                     '_preventionReason': prevReason,
                     '_channel': channel,
+                    '_reachability': reachability,
                     '_requestType': reqTypeRaw,
                     '_timestamp': parsedDate.getTime(), 
                     '_batchId': batchId,
@@ -1243,7 +1522,6 @@
                 let hasConflict = false;
                 let conflictObj = { incoming: inRow, type: null, existing: null };
 
-                // 1. Check against LIVE database
                 if (globalDataMap.has(tId)) {
                     hasConflict = true;
                     conflictObj.type = 'Ticket ID';
@@ -1252,9 +1530,7 @@
                     hasConflict = true;
                     conflictObj.type = 'Order ID';
                     conflictObj.existing = existingOrderMap.get(orderId);
-                }
-                // 2. Check against THIS SAME UPLOAD BATCH (INTRA-FILE DUPLICATES)
-                else if (uploadReadyMap.has(tId)) {
+                } else if (uploadReadyMap.has(tId)) {
                     hasConflict = true;
                     conflictObj.type = 'Ticket ID (Same File)';
                     conflictObj.existing = uploadReadyMap.get(tId);
@@ -1267,7 +1543,6 @@
                 if (hasConflict) {
                     const exRow = conflictObj.existing;
                     
-                    // Format dates to local timezone string (YYYY-MM-DD) to compare ONLY the date, ignoring exact time
                     const inDateObj = new Date(inRow['_timestamp']);
                     const exDateObj = new Date(exRow['_timestamp']);
                     
@@ -1287,6 +1562,7 @@
                         inRow['_cleanReason'] === (exRow['_cleanReason'] || '') &&
                         inRow['_preventionReason'] === (exRow['_preventionReason'] || '') &&
                         inRow['_channel'] === (exRow['_channel'] || '') &&
+                        (inRow['_reachability'] || 'Unspecified') === (exRow['_reachability'] || exRow['Customer Reachability'] || 'Unspecified') &&
                         inRow['_requestType'] === (exRow['_requestType'] || '') &&
                         inRow['_isSaved'] === exRow['_isSaved'] &&
                         inRow['_isPending'] === exRow['_isPending'] &&
@@ -1294,7 +1570,7 @@
                     );
 
                     if (isIdentical) {
-                        return; // Skip perfectly identical duplicates (even within same file)
+                        return; 
                     } else {
                         uploadConflicts.push(conflictObj); 
                     }
@@ -1320,12 +1596,14 @@
             
             const formatRow = (row) => {
                 let savedHtml = row._isPending ? '<span class="text-yellow-600 font-bold">Pending</span>' : (row._isSaved ? '<span class="text-green-600 font-bold">Yes (Saved)</span>' : '<span class="text-gray-600 font-bold">No (Unsaved)</span>');
+                const reachVal = row._reachability || row['Customer Reachability'] || 'Unspecified';
                 return `
                 <div class="grid grid-cols-[100px_1fr] gap-x-2 gap-y-3">
                     <span class="text-gray-500 text-xs font-semibold uppercase self-center">Ticket ID:</span> <span class="font-mono font-medium">${row['Ticket ID']}</span>
                     <span class="text-gray-500 text-xs font-semibold uppercase self-center">Order ID:</span> <span class="font-mono">${row['Order ID'] || '-'}</span>
                     <span class="text-gray-500 text-xs font-semibold uppercase self-center">Effective Date:</span> <span>${new Date(row._timestamp).toLocaleString()}</span>
                     <span class="text-gray-500 text-xs font-semibold uppercase self-center">Agent:</span> <span>${row['Submitted By']}</span>
+                    <span class="text-gray-500 text-xs font-semibold uppercase self-center">Reachability:</span> <span class="font-medium">${reachVal}</span>
                     <span class="text-gray-500 text-xs font-semibold uppercase self-center">Status:</span> <span>${row['Status']}</span>
                     <span class="text-gray-500 text-xs font-semibold uppercase self-center">Prevented:</span> <span>${savedHtml}</span>
                     <span class="text-gray-500 text-xs font-semibold uppercase self-start mt-0.5">Reason:</span> <span class="leading-snug">${row._cleanReason}</span>
@@ -1356,7 +1634,6 @@
             if (currentConflictIdx < uploadConflicts.length) {
                 showConflictModal();
             } else {
-                // Done with conflicts
                 document.getElementById('conflictModalContent').classList.remove('modal-enter-active');
                 setTimeout(() => { 
                     document.getElementById('conflictModal').classList.add('hidden'); 
@@ -1370,26 +1647,21 @@
             const exRow = conflict.existing;
 
             if (decision === 'keep_existing') {
-                // Discard incoming, do nothing
+                // Discard incoming
             } else if (decision === 'keep_both') {
-                // Modify Ticket ID to prevent overwrite
                 if (conflict.type.includes('Ticket ID') || inRow['Ticket ID'] === exRow['Ticket ID']) {
                     inRow['Ticket ID'] = inRow['Ticket ID'] + '-DUP-' + Math.floor(Math.random()*10000);
                 }
                 uploadReadyMap.set(inRow['Ticket ID'], inRow);
                 if (inRow['Order ID']) currentBatchOrderMap.set(inRow['Order ID'], inRow);
             } else if (decision === 'update') {
-                // Replace logic
                 if (conflict.type.includes('Order ID') && inRow['Ticket ID'] !== exRow['Ticket ID']) {
                     if (conflict.type.includes('Same File')) {
-                        // Remove old duplicate from the current pending upload
                         uploadReadyMap.delete(exRow['Ticket ID']);
                     } else {
-                        // Mark old row for deletion during DB batch commit
                         inRow._deleteOldId = exRow['Ticket ID'];
                     }
                 } else {
-                    // Force overwrite existing Ticket ID document
                     inRow['Ticket ID'] = exRow['Ticket ID']; 
                 }
                 uploadReadyMap.set(inRow['Ticket ID'], inRow);
@@ -1411,7 +1683,7 @@
         async function finalizeUploadBatch() {
             if (uploadReadyMap.size === 0) {
                 updateUIState();
-                return; // Nothing to upload
+                return;
             }
 
             showEmptyState("Syncing to Cloud Database...", `Uploading ${uploadReadyMap.size} records to database.`, "ph-spinner animate-spin text-blue-500");
@@ -1421,7 +1693,6 @@
 
             try {
                 for (const rowData of uploadReadyMap.values()) {
-                    // If we resolved an Order ID conflict by updating, delete the old mismatched Ticket ID
                     if (rowData._deleteOldId) {
                         const safeOldId = rowData._deleteOldId.replace(/[^a-zA-Z0-9_-]/g, '_');
                         firestoreBatch.delete(doc(collectionRef, safeOldId));
@@ -1431,7 +1702,6 @@
                     const safeTId = rowData['Ticket ID'].replace(/[^a-zA-Z0-9_-]/g, '_'); 
                     const docRef = doc(collectionRef, safeTId);
                     
-                    // Clean up temp field before sending to Firebase
                     const finalRowData = {...rowData};
                     delete finalRowData._deleteOldId;
 
@@ -1476,7 +1746,6 @@
             if (document.getElementById('formPreventionReason')) document.getElementById('formPreventionReason').value = record['New Prevention Reason'] || '';
             if (document.getElementById('formStatus')) document.getElementById('formStatus').value = record['Status'];
             
-            // Set Channel
             const chan = record['_channel'] || 'Chat';
             const chanEl = document.getElementById('formChannel');
             if (chanEl) {
@@ -1486,6 +1755,13 @@
             }
             
             if (document.getElementById('formRequestType')) document.getElementById('formRequestType').value = record['_requestType'] || '';
+            
+            const reachVal = record['_reachability'] || record['Customer Reachability'] || 'Unspecified';
+            const reachEl = document.getElementById('formReachability');
+            if (reachEl) {
+                let selReach = Array.from(reachEl.options).find(o => o.value.toLowerCase() === reachVal.toLowerCase());
+                reachEl.value = selReach ? selReach.value : 'Unspecified';
+            }
             
             let prevVal = "False";
             if (record._isPending) prevVal = "Pending";
@@ -1512,6 +1788,7 @@
             const reason = document.getElementById('formReason')?.value.trim() || 'Unspecified';
             const prevReason = document.getElementById('formPreventionReason')?.value.trim();
             const channel = document.getElementById('formChannel')?.value;
+            const reachability = document.getElementById('formReachability')?.value || 'Unspecified';
             let reqTypeRaw = document.getElementById('formRequestType')?.value.trim() || 'Unknown';
             const status = document.getElementById('formStatus')?.value;
             const preventedRaw = document.getElementById('formPrevented')?.value;
@@ -1519,9 +1796,8 @@
             const orderId = document.getElementById('formOrderId')?.value.trim();
             const fcId = document.getElementById('formFreshchatId')?.value.trim();
 
-            if(!agent || !dateStr) { alert("Agent and Date are required."); return; }
+            if(!agent || !dateStr) { return; }
             
-            // Re-enforce Normalization on Manual Save
             if (['membership cancellation', 'mnca', 'account deletion', 'byod - membership cancellation'].includes(reqTypeRaw.toLowerCase())) {
                 reqTypeRaw = 'Membership Cancellation';
             }
@@ -1540,6 +1816,7 @@
                 'Cancellation & Return Reason': reason,
                 'New Prevention Reason': prevReason,
                 'Order Request Channel': channel,
+                'Customer Reachability': reachability,
                 'Order Request Type': reqTypeRaw,
                 'Status': status,
                 'New Request Prevented': preventedRaw,
@@ -1548,6 +1825,7 @@
                 '_cleanReason': reason,
                 '_preventionReason': prevReason,
                 '_channel': channel,
+                '_reachability': reachability,
                 '_requestType': reqTypeRaw,
                 '_timestamp': new Date(dateStr).getTime(),
                 '_batchId': existingRecord ? existingRecord._batchId : null,
@@ -1655,7 +1933,6 @@
                 container.appendChild(div);
             });
 
-            // Maintain search filter if active
             const searchTerm = document.getElementById('reasonSearchInput')?.value.toLowerCase() || '';
             if (searchTerm) {
                 const items = document.querySelectorAll('.reason-item');
@@ -1682,57 +1959,156 @@
             }
         }
 
-        function getFilteredData() {
+        // Central filtering logic for Current AND Previous periods
+        function getFilteredDataSets() {
             const startDateStr = document.getElementById('startDateFilter')?.value;
             const endDateStr = document.getElementById('endDateFilter')?.value;
             const selectedTeams = Array.from(document.querySelectorAll('.team-filter-cb:checked')).map(cb => cb.value);
             const selectedChannels = Array.from(document.querySelectorAll('.channel-filter-cb:checked')).map(cb => cb.value);
+            const selectedReachability = Array.from(document.querySelectorAll('.reachability-filter-cb:checked')).map(cb => cb.value);
 
-            let result = [];
+            let currentStart = null, currentEnd = null;
+            let prevStart = null, prevEnd = null;
+
+            if (startDateStr && endDateStr) {
+                currentStart = startDateStr;
+                currentEnd = endDateStr;
+                const cS = new Date(startDateStr);
+                const cE = new Date(endDateStr);
+                const diffTime = Math.abs(cE - cS);
+                const pE = new Date(cS.getTime() - 86400000);
+                const pS = new Date(pE.getTime() - diffTime);
+                
+                prevStart = `${pS.getFullYear()}-${String(pS.getMonth()+1).padStart(2,'0')}-${String(pS.getDate()).padStart(2,'0')}`;
+                prevEnd = `${pE.getFullYear()}-${String(pE.getMonth()+1).padStart(2,'0')}-${String(pE.getDate()).padStart(2,'0')}`;
+            } else if (startDateStr && !endDateStr) {
+                currentStart = startDateStr;
+                currentEnd = '9999-12-31';
+            } else if (!startDateStr && endDateStr) {
+                currentStart = '0000-01-01';
+                currentEnd = endDateStr;
+            } else {
+                const now = new Date();
+                const p30 = new Date(now.getTime() - (30 * 86400000));
+                const p60 = new Date(now.getTime() - (60 * 86400000));
+                const p31 = new Date(now.getTime() - (31 * 86400000));
+                
+                currentStart = `${p30.getFullYear()}-${String(p30.getMonth()+1).padStart(2,'0')}-${String(p30.getDate()).padStart(2,'0')}`;
+                currentEnd = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+                
+                prevStart = `${p60.getFullYear()}-${String(p60.getMonth()+1).padStart(2,'0')}-${String(p60.getDate()).padStart(2,'0')}`;
+                prevEnd = `${p31.getFullYear()}-${String(p31.getMonth()+1).padStart(2,'0')}-${String(p31.getDate()).padStart(2,'0')}`;
+            }
+
+            let currentData = [];
+            let prevData = [];
+            
+            const isFilterActive = (startDateStr || endDateStr);
+
             globalDataMap.forEach(row => {
-                // Timezone-safe String-based Date Filter
+                if (excludedReasons.has(row._cleanReason)) return;
+                
+                const agentTeam = getAgentTeam(row['Submitted By']);
+                if (!selectedTeams.includes(agentTeam)) return;
+
+                const channel = (row._channel || 'chat').trim().toLowerCase();
+                if (!selectedChannels.includes(channel)) return;
+
+                const reachability = (row._reachability || row['Customer Reachability'] || 'unspecified').trim().toLowerCase();
+                if (!selectedReachability.includes(reachability)) return;
+
                 const y = row._parsedDate.getFullYear();
                 const m = String(row._parsedDate.getMonth() + 1).padStart(2, '0');
                 const d = String(row._parsedDate.getDate()).padStart(2, '0');
                 const rowDateStr = `${y}-${m}-${d}`;
 
-                if (startDateStr && rowDateStr < startDateStr) return;
-                if (endDateStr && rowDateStr > endDateStr) return;
+                if (!isFilterActive || (rowDateStr >= currentStart && rowDateStr <= currentEnd)) {
+                    currentData.push(row);
+                }
                 
-                // Reason Exclusions
-                if (excludedReasons.has(row._cleanReason)) return;
-
-                // Multi-Select Team Filter
-                const agentTeam = getAgentTeam(row['Submitted By']);
-                if (!selectedTeams.includes(agentTeam)) return;
-
-                // Multi-Select Channel Filter
-                const channel = (row._channel || 'chat').trim().toLowerCase();
-                if (!selectedChannels.includes(channel)) return;
-
-                result.push(row);
+                if (prevStart && prevEnd && rowDateStr >= prevStart && rowDateStr <= prevEnd) {
+                    prevData.push(row);
+                }
             });
             
-            const badge = document.getElementById('recordCountBadge');
-            if(badge) badge.textContent = `${result.length} Records`;
-            return result.sort((a,b) => b._parsedDate - a._parsedDate);
+            return { 
+                current: currentData.sort((a,b) => b._parsedDate - a._parsedDate), 
+                previous: prevData 
+            };
+        }
+        
+        function getFilteredData() {
+            return getFilteredDataSets().current;
+        }
+
+        // Trend calculation helper
+        function calcTrendHtml(current, prev, inverse = false) {
+            if (prev === 0) return current > 0 ? `<span class="bg-green-100 text-green-700">▲ 100%</span>` : `<span class="bg-gray-100 text-gray-500">-</span>`;
+            const diff = current - prev;
+            const pct = (diff / prev) * 100;
+            const isPositive = diff > 0;
+            const isGood = inverse ? !isPositive : isPositive;
+            
+            const colorClass = isGood ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700';
+            const icon = isPositive ? '▲' : '▼';
+            
+            return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${colorClass}" title="Compared to previous equivalent period">${icon} ${Math.abs(pct).toFixed(1)}%</span>`;
         }
 
         // --- Core Rendering Logic ---
         function refreshDashboard() {
-            const data = getFilteredData();
+            const dataSets = getFilteredDataSets();
+            const data = dataSets.current;
+            const prevData = dataSets.previous;
+            
+            const badge = document.getElementById('recordCountBadge');
+            if(badge) badge.textContent = `${data.length} Records`;
+
             if(globalDataMap.size === 0) return;
             
+            // Current KPIs
             let total = data.length;
             let saved = data.filter(d => d._isSaved).length;
             let pending = data.filter(d => d._isPending).length;
             let resolvedCases = total - pending; 
-            let rate = resolvedCases > 0 ? ((saved / resolvedCases) * 100).toFixed(1) : '0.0';
+            let rate = resolvedCases > 0 ? (saved / resolvedCases) * 100 : 0;
             
-            if (document.getElementById('kpiTotalCases')) document.getElementById('kpiTotalCases').textContent = total.toLocaleString();
-            if (document.getElementById('kpiSavedCases')) document.getElementById('kpiSavedCases').textContent = saved.toLocaleString();
-            if (document.getElementById('kpiPendingCases')) document.getElementById('kpiPendingCases').textContent = pending.toLocaleString();
-            if (document.getElementById('kpiRetentionRate')) document.getElementById('kpiRetentionRate').textContent = `${rate}%`;
+            // Previous KPIs
+            let pTotal = prevData.length;
+            let pSaved = prevData.filter(d => d._isSaved).length;
+            let pPending = prevData.filter(d => d._isPending).length;
+            let pResolved = pTotal - pPending;
+            let pRate = pResolved > 0 ? (pSaved / pResolved) * 100 : 0;
+            
+            // Update Headers & Trend Badges
+            if (document.getElementById('kpiTotalCases')) {
+                document.getElementById('kpiTotalCases').textContent = total.toLocaleString();
+                document.getElementById('trendTotal').innerHTML = calcTrendHtml(total, pTotal);
+            }
+            if (document.getElementById('kpiSavedCases')) {
+                document.getElementById('kpiSavedCases').textContent = saved.toLocaleString();
+                document.getElementById('trendSaved').innerHTML = calcTrendHtml(saved, pSaved);
+            }
+            if (document.getElementById('kpiPendingCases')) {
+                document.getElementById('kpiPendingCases').textContent = pending.toLocaleString();
+                document.getElementById('trendPending').innerHTML = calcTrendHtml(pending, pPending, true);
+            }
+            if (document.getElementById('kpiRetentionRate')) {
+                document.getElementById('kpiRetentionRate').textContent = `${rate.toFixed(1)}%`;
+                document.getElementById('trendRate').innerHTML = calcTrendHtml(rate, pRate);
+            }
+            
+            // Update Global Pending Badge in Nav
+            const allPendingCount = data.filter(d => d._isPending).length;
+            const navBadge = document.getElementById('pendingBadge');
+            if (navBadge) {
+                if (allPendingCount > 0) {
+                    navBadge.textContent = allPendingCount;
+                    navBadge.classList.remove('hidden');
+                } else {
+                    navBadge.classList.add('hidden');
+                }
+            }
             
             // Render specific tab
             if(currentActiveTab === 'overview') renderOverview(data);
@@ -1740,6 +2116,8 @@
             if(currentActiveTab === 'agentFocus') renderAgentFocusTab(data);
             if(currentActiveTab === 'insights') renderInsights(data);
             if(currentActiveTab === 'types') renderTypes(data);
+            if(currentActiveTab === 'action') renderActionCenter(data);
+            if(currentActiveTab === 'advanced') renderAdvanced(data);
             if(currentActiveTab === 'data') renderDataTable(data);
             if(currentActiveTab === 'uploads') renderUploads();
         }
@@ -1761,7 +2139,6 @@
             const statusMap = {};
 
             data.forEach(row => {
-                // Fix timezone issue by formatting local date instead of UTC ISO string
                 const y = row._parsedDate.getFullYear();
                 const m = String(row._parsedDate.getMonth() + 1).padStart(2, '0');
                 const d = String(row._parsedDate.getDate()).padStart(2, '0');
@@ -1776,7 +2153,6 @@
                 if (stat.toLowerCase() === 'closed' || stat.toLowerCase() === 'resolved') {
                     stat = 'Resolved / Closed';
                 }
-                
                 statusMap[stat] = (statusMap[stat] || 0) + 1;
             });
 
@@ -1850,9 +2226,7 @@
                 tr.className = `hover:bg-blue-50 cursor-pointer transition-colors border-b border-gray-50`;
                 tr.onclick = () => {
                     const select = document.getElementById('agentFocusSelect');
-                    if (select) {
-                        select.value = entry.agent;
-                    }
+                    if (select) { select.value = entry.agent; }
                     window.switchTab('agentFocus');
                 };
 
@@ -1883,7 +2257,6 @@
             
             const currentVal = select.value;
             
-            // Re-populate dropdown with uniquely available agents from current filtered data
             const uniqueAgents = [...new Set(data.map(d => d['Submitted By']))].sort();
             select.innerHTML = '<option value="">-- Select an Agent --</option>';
             uniqueAgents.forEach(ag => {
@@ -1897,7 +2270,6 @@
             const selectedAgent = select.value;
             const agentData = selectedAgent ? data.filter(d => d['Submitted By'] === selectedAgent) : [];
 
-            // KPIs
             let total = agentData.length;
             let saved = agentData.filter(d => d._isSaved).length;
             let pending = agentData.filter(d => d._isPending).length;
@@ -1909,39 +2281,37 @@
             document.getElementById('focusKpiPending').textContent = pending.toLocaleString();
             document.getElementById('focusKpiRate').textContent = `${rate}%`;
 
-            // Setup Data Maps for Charts
             const timelineMap = {};
             const statusMap = {};
             const reasonMap = {};
             const prevMap = {};
 
             agentData.forEach(row => {
-                // Timeline
-                const dayKey = row._parsedDate.toISOString().split('T')[0];
+                const y = row._parsedDate.getFullYear();
+                const m = String(row._parsedDate.getMonth() + 1).padStart(2, '0');
+                const d = String(row._parsedDate.getDate()).padStart(2, '0');
+                const dayKey = `${y}-${m}-${d}`;
+
                 if(!timelineMap[dayKey]) timelineMap[dayKey] = { total: 0, saved: 0 };
                 timelineMap[dayKey].total++;
                 if(row._isSaved) timelineMap[dayKey].saved++;
 
-                // Status
                 let stat = (row['Status'] || 'Unknown').trim();
                 if (stat.toLowerCase() === 'closed' || stat.toLowerCase() === 'resolved') stat = 'Resolved / Closed';
                 statusMap[stat] = (statusMap[stat] || 0) + 1;
 
-                // Reasons
                 const r = row._cleanReason;
                 if(!reasonMap[r]) reasonMap[r] = {total: 0, saved: 0, pending: 0};
                 reasonMap[r].total++;
                 if(row._isSaved) reasonMap[r].saved++;
                 if(row._isPending) reasonMap[r].pending++;
 
-                // Prevention (Saved Only)
                 if(row._isSaved) {
                     const pr = row._preventionReason || 'Not Specified';
                     prevMap[pr] = (prevMap[pr] || 0) + 1;
                 }
             });
 
-            // 1. Trend Chart
             const sortedDays = Object.keys(timelineMap).sort();
             if(charts.focusTrend) charts.focusTrend.destroy();
             const ftCtx = document.getElementById('focusTrendChart')?.getContext('2d');
@@ -1959,7 +2329,6 @@
                 });
             }
 
-            // 2. Status Chart
             if(charts.focusStatus) charts.focusStatus.destroy();
             const fsCtx = document.getElementById('focusStatusChart')?.getContext('2d');
             if (fsCtx) {
@@ -1973,7 +2342,6 @@
                 });
             }
 
-            // 3. Reasons Chart
             const sortedReasons = Object.keys(reasonMap).map(k => ({reason: k, ...reasonMap[k]})).sort((a,b) => b.total - a.total).slice(0, 10);
             if(charts.focusReasons) charts.focusReasons.destroy();
             const frCtx = document.getElementById('focusReasonsChart')?.getContext('2d');
@@ -1996,7 +2364,6 @@
                 });
             }
 
-            // 4. Preventions Chart
             const sortedPrev = Object.keys(prevMap).map(k => ({reason: k, count: prevMap[k]})).sort((a,b) => b.count - a.count).slice(0, 10);
             if(charts.focusPrev) charts.focusPrev.destroy();
             const fpCtx = document.getElementById('focusPrevChart')?.getContext('2d');
@@ -2021,30 +2388,40 @@
             const reasonCounts = {};
             const prevCounts = {};
             const channelStats = {};
+            const reachStats = {
+                'Responsive': { total: 0, saved: 0, pending: 0 },
+                'Unresponsive': { total: 0, saved: 0, pending: 0 },
+                'Unspecified': { total: 0, saved: 0, pending: 0 }
+            };
 
             data.forEach(row => {
-                // Cancellation Reasons
                 const r = row._cleanReason;
                 if(!reasonCounts[r]) reasonCounts[r] = {total: 0, saved: 0, pending: 0};
                 reasonCounts[r].total++;
                 if(row._isSaved) reasonCounts[r].saved++;
                 if(row._isPending) reasonCounts[r].pending++;
 
-                // Prevention Reasons (Saved Cases Only)
                 if(row._isSaved) {
                     const pr = row._preventionReason || 'Not Specified';
                     prevCounts[pr] = (prevCounts[pr] || 0) + 1;
                 }
 
-                // Channels
                 const ch = row._channel || 'Unknown';
                 if(!channelStats[ch]) channelStats[ch] = {total: 0, saved: 0, pending: 0};
                 channelStats[ch].total++;
                 if(row._isSaved) channelStats[ch].saved++;
                 if(row._isPending) channelStats[ch].pending++;
+
+                const reachRaw = (row._reachability || row['Customer Reachability'] || 'Unspecified').trim().toLowerCase();
+                let reachKey = 'Unspecified';
+                if (reachRaw === 'responsive') reachKey = 'Responsive';
+                else if (reachRaw === 'unresponsive') reachKey = 'Unresponsive';
+
+                reachStats[reachKey].total++;
+                if(row._isSaved) reachStats[reachKey].saved++;
+                if(row._isPending) reachStats[reachKey].pending++;
             });
 
-            // 1. Render Top Cancellation Reasons Chart
             const sortedReasons = Object.keys(reasonCounts)
                 .map(k => ({reason: k, ...reasonCounts[k]}))
                 .sort((a,b) => b.total - a.total).slice(0, 15);
@@ -2065,15 +2442,11 @@
                     options: {
                         responsive: true, maintainAspectRatio: false,
                         plugins: { tooltip: { mode: 'index', intersect: false } },
-                        scales: {
-                            x: { stacked: true, ticks: { maxRotation: 45, minRotation: 45 } },
-                            y: { stacked: true, beginAtZero: true }
-                        }
+                        scales: { x: { stacked: true, ticks: { maxRotation: 45, minRotation: 45 } }, y: { stacked: true, beginAtZero: true } }
                     }
                 });
             }
 
-            // 2. Render Prevention Strategies Chart
             const sortedPreventions = Object.keys(prevCounts)
                 .map(k => ({reason: k, count: prevCounts[k]}))
                 .sort((a,b) => b.count - a.count).slice(0, 10);
@@ -2090,15 +2463,11 @@
                     options: {
                         responsive: true, maintainAspectRatio: false,
                         plugins: { legend: { display: false } },
-                        scales: {
-                            x: { ticks: { maxRotation: 45, minRotation: 45 } },
-                            y: { beginAtZero: true }
-                        }
+                        scales: { x: { ticks: { maxRotation: 45, minRotation: 45 } }, y: { beginAtZero: true } }
                     }
                 });
             }
 
-            // 3. Render Channels
             const sortedChannels = Object.keys(channelStats).map(ch => {
                 const stats = channelStats[ch];
                 const resolved = stats.total - stats.pending;
@@ -2113,12 +2482,32 @@
                     const tr = document.createElement('tr');
                     tr.className = 'hover:bg-gray-50';
                     tr.innerHTML = `
-                        <td class="py-3 px-5 border-b border-gray-100 font-medium text-gray-800">${c.channel}</td>
-                        <td class="py-3 px-5 border-b border-gray-100 text-center">${c.total}</td>
-                        <td class="py-3 px-5 border-b border-gray-100 text-center text-green-600 font-medium">${c.saved}</td>
-                        <td class="py-3 px-5 border-b border-gray-100 text-right font-bold">${c.rate.toFixed(1)}%</td>
+                        <td class="py-3 px-4 border-b border-gray-100 font-medium text-gray-800">${c.channel}</td>
+                        <td class="py-3 px-4 border-b border-gray-100 text-center">${c.total}</td>
+                        <td class="py-3 px-4 border-b border-gray-100 text-center text-green-600 font-medium">${c.saved}</td>
+                        <td class="py-3 px-4 border-b border-gray-100 text-right font-bold">${c.rate.toFixed(1)}%</td>
                     `;
                     cBody.appendChild(tr);
+                });
+            }
+
+            const rBody = document.getElementById('reachabilityTableBody');
+            if (rBody) {
+                rBody.innerHTML = '';
+                ['Responsive', 'Unresponsive', 'Unspecified'].forEach(key => {
+                    const st = reachStats[key];
+                    if (key === 'Unspecified' && st.total === 0) return;
+                    const resolved = st.total - st.pending;
+                    const rate = resolved > 0 ? (st.saved / resolved) * 100 : 0;
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-gray-50';
+                    tr.innerHTML = `
+                        <td class="py-3 px-4 border-b border-gray-100 font-medium text-gray-800">${getReachabilityBadge(key)}</td>
+                        <td class="py-3 px-4 border-b border-gray-100 text-center">${st.total}</td>
+                        <td class="py-3 px-4 border-b border-gray-100 text-center text-green-600 font-medium">${st.saved}</td>
+                        <td class="py-3 px-4 border-b border-gray-100 text-right font-bold">${rate.toFixed(1)}%</td>
+                    `;
+                    rBody.appendChild(tr);
                 });
             }
 
@@ -2149,13 +2538,11 @@
                 const rt = row._requestType || 'Unknown';
                 const ag = row['Submitted By'];
                 
-                // Overall Type Stats
                 if(!typeStats[rt]) typeStats[rt] = { total: 0, saved: 0, pending: 0 };
                 typeStats[rt].total++;
                 if(row._isSaved) typeStats[rt].saved++;
                 if(row._isPending) typeStats[rt].pending++;
 
-                // Agent Type Breakdown
                 if(!agentTypeStats[rt]) agentTypeStats[rt] = {};
                 if(!agentTypeStats[rt][ag]) agentTypeStats[rt][ag] = { total: 0, saved: 0, pending: 0 };
                 agentTypeStats[rt][ag].total++;
@@ -2163,7 +2550,6 @@
                 if(row._isPending) agentTypeStats[rt][ag].pending++;
             });
 
-            // 1. Render Top Level Types Table & Chart
             const sortedTypes = Object.keys(typeStats).map(rt => {
                 const stats = typeStats[rt];
                 const resolved = stats.total - stats.pending;
@@ -2204,7 +2590,6 @@
                 });
             }
 
-            // 2. Render Agent Breakdown Table
             const atBody = document.getElementById('agentTypeTableBody');
             if (atBody) {
                 atBody.innerHTML = '';
@@ -2218,7 +2603,6 @@
                         return { agent: ag, team: getAgentTeam(ag), ...stats, resolved, rate };
                     }).sort((a,b) => b.rate !== a.rate ? b.rate - a.rate : b.resolved - a.resolved);
 
-                    // Section Header for Request Type
                     const headerTr = document.createElement('tr');
                     headerTr.className = "bg-gray-100/80";
                     headerTr.innerHTML = `<td colspan="5" class="py-2.5 px-5 text-xs font-bold text-gray-700 uppercase tracking-wider border-y border-gray-200">🔹 ${rt} Breakdown</td>`;
@@ -2245,6 +2629,108 @@
             }
         }
 
+        // --- NEW TAB: ACTION CENTER RENDER ---
+        function renderActionCenter(data) {
+            const tbody = document.getElementById('actionCenterTableBody');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+            
+            const pendingData = data.filter(r => r._isPending).map(r => {
+                const msDiff = new Date().getTime() - r._parsedDate.getTime();
+                const daysOld = Math.max(0, Math.floor(msDiff / (1000 * 3600 * 24)));
+                return { ...r, daysOld };
+            }).sort((a,b) => b.daysOld - a.daysOld);
+
+            if (pendingData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-12 text-center text-gray-400">🎉 Awesome! There are no pending tickets requiring follow-up right now.</td></tr>`;
+                return;
+            }
+
+            pendingData.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-yellow-50/50 group transition-colors';
+                
+                let ageBadge = row.daysOld > 7 
+                    ? `<span class="bg-red-100 text-red-700 px-2 py-0.5 rounded font-bold text-xs">${row.daysOld} Days</span>`
+                    : `<span class="bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded font-bold text-xs">${row.daysOld} Days</span>`;
+
+                const dStr = row._parsedDate.toLocaleDateString();
+                const teamBadge = getTeamBadge(getAgentTeam(row['Submitted By']));
+                const reachVal = row._reachability || row['Customer Reachability'] || 'Unspecified';
+
+                tr.innerHTML = `
+                    <td class="py-4 px-5 border-b border-gray-100">${ageBadge}</td>
+                    <td class="py-4 px-5 border-b border-gray-100 whitespace-nowrap text-gray-600">${dStr}</td>
+                    <td class="py-4 px-5 border-b border-gray-100 font-mono text-[11px] text-gray-800">
+                        <div class="font-bold">TKT: ${row['Ticket ID']}</div>
+                        <div class="text-gray-400 mt-0.5">ORD: ${row['Order ID'] || '-'}</div>
+                    </td>
+                    <td class="py-4 px-5 border-b border-gray-100 truncate max-w-[150px]">
+                        <div class="flex items-center">${formatAgentName(row['Submitted By'])} ${teamBadge}</div>
+                        <div class="text-[10px] text-gray-400 mt-0.5">${row['Submitted By']}</div>
+                    </td>
+                    <td class="py-4 px-5 border-b border-gray-100">${getReachabilityBadge(reachVal)}</td>
+                    <td class="py-4 px-5 border-b border-gray-100 truncate max-w-[200px]" title="${row._cleanReason}">
+                        <div class="font-medium text-gray-800">${row._requestType || '-'}</div>
+                        <div class="text-gray-500 text-xs mt-0.5 truncate">${row._cleanReason}</div>
+                    </td>
+                    <td class="py-4 px-5 border-b border-gray-100 text-right">
+                        ${isAdmin ? `<button onclick="editRecord('${row['Ticket ID']}')" class="bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white border border-blue-200 text-xs font-bold px-3 py-1.5 rounded transition-colors shadow-sm">Resolve Case</button>` : `<span class="text-[10px] italic text-gray-400">Locked</span>`}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- NEW TAB: ADVANCED ANALYTICS RENDER ---
+        function renderAdvanced(data) {
+            const container = document.getElementById('heatmapContainer');
+            if(!container) return;
+            container.innerHTML = '';
+            
+            const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+            const matrix = Array(7).fill(0).map(() => Array(24).fill(0));
+            let maxVal = 0;
+
+            data.forEach(row => {
+                const day = row._parsedDate.getDay(); 
+                const hour = row._parsedDate.getHours();
+                matrix[day][hour]++;
+                if(matrix[day][hour] > maxVal) maxVal = matrix[day][hour];
+            });
+
+            if (maxVal === 0) maxVal = 1;
+
+            days.forEach((dayName, dIdx) => {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'heatmap-grid';
+                
+                const label = document.createElement('div');
+                label.className = 'text-[10px] font-medium text-gray-500 flex items-center justify-end pr-2 h-6';
+                label.textContent = dayName.substring(0,3);
+                rowDiv.appendChild(label);
+
+                for(let h=0; h<24; h++) {
+                    const count = matrix[dIdx][h];
+                    const cell = document.createElement('div');
+                    cell.className = 'heatmap-cell cursor-crosshair group relative';
+                    
+                    if (count > 0) {
+                        const intensity = 0.15 + (0.85 * (count / maxVal));
+                        cell.style.backgroundColor = `rgba(37, 99, 235, ${intensity})`;
+                        cell.title = `${dayName} at ${h === 0 ? '12am' : (h<12 ? h+'am' : (h===12 ? '12pm' : (h-12)+'pm'))}\n${count} cancellations`;
+                    } else {
+                        cell.className += ' bg-gray-50 border border-gray-100';
+                        cell.title = `No data`;
+                    }
+                    
+                    rowDiv.appendChild(cell);
+                }
+                
+                container.appendChild(rowDiv);
+            });
+        }
+
         // --- TAB 4: Data Table Render ---
         function renderDataTable(data) {
             const tbody = document.getElementById('rawDataTableBody');
@@ -2256,12 +2742,10 @@
 
             let filteredData = data;
             
-            // Apply Status Filter
             if (filterVal === 'true') filteredData = filteredData.filter(t => t._isSaved && !t._isPending);
             else if (filterVal === 'false') filteredData = filteredData.filter(t => !t._isSaved && !t._isPending);
             else if (filterVal === 'pending') filteredData = filteredData.filter(t => t._isPending);
             
-            // Apply Search Filter (Order ID or Ticket ID)
             if (searchVal) {
                 filteredData = filteredData.filter(t => {
                     const orderId = String(t['Order ID'] || '').toLowerCase();
@@ -2291,14 +2775,13 @@
                 else if(row._isSaved) savedBadge = '<span class="bg-green-100 text-green-700 px-2 py-0.5 rounded text-[10px] font-bold">Yes</span>';
                 else savedBadge = '<span class="bg-gray-100 text-gray-600 px-2 py-0.5 rounded text-[10px] font-bold">No</span>';
                 
-                const sourceFileName = row._batchName ? row._batchName : 'Manual Entry';
-                
                 let displayReason = row._cleanReason;
                 if (row._isSaved && row._preventionReason) {
                     displayReason = `<span class="text-green-600 font-medium">Saved via:</span> ${row._preventionReason}`;
                 }
+
+                const reachVal = row._reachability || row['Customer Reachability'] || 'Unspecified';
                 
-                // Show actions only if Admin
                 const actionButtons = isAdmin ? `
                     <button onclick="editRecord('${row['Ticket ID']}')" class="text-blue-500 hover:text-blue-700 mr-3" title="Edit Record"><i class="ph ph-pencil-simple text-base"></i></button>
                     <button onclick="deleteRecord('${row['Ticket ID']}')" class="text-red-400 hover:text-red-600" title="Delete Record"><i class="ph ph-trash text-base"></i></button>
@@ -2314,6 +2797,7 @@
                         <div class="flex items-center">${formatAgentName(row['Submitted By'])} ${teamBadge}</div>
                     </td>
                     <td class="py-2 px-4 border-b border-gray-100">${row._channel || '-'}</td>
+                    <td class="py-2 px-4 border-b border-gray-100">${getReachabilityBadge(reachVal)}</td>
                     <td class="py-2 px-4 border-b border-gray-100 truncate max-w-[150px]" title="${row._requestType || '-'}">${row._requestType || '-'}</td>
                     <td class="py-2 px-4 border-b border-gray-100 truncate max-w-[200px]" title="${row._cleanReason}">${displayReason}</td>
                     <td class="py-2 px-4 border-b border-gray-100">${row['Status'] || ''}</td>
@@ -2352,7 +2836,7 @@
 
             const batchArray = Object.values(batchesMap).sort((a, b) => new Date(b.date) - new Date(a.date));
             const tbody = document.getElementById('uploadsTableBody');
-            if (!tbody) return; // Prevent Null Error
+            if (!tbody) return; 
             tbody.innerHTML = '';
 
             if(batchArray.length === 0) {
