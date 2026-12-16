@@ -100,9 +100,9 @@
                 return {
                     1: "Unsatisfactory",
                     2: "Needs Improvement",
-                    3: "Meet Expectations",
+                    3: "Successful",
                     4: "Exceed Expectations",
-                    5: "Top 10%"
+                    5: "Exceptional"
                 };
             }
             return {
@@ -528,10 +528,15 @@
                         <div>
                             <h3 class="text-lg font-medium leading-6 text-slate-900">HR Review Eligibility (2026 Cycle)</h3>
                             <p class="text-sm text-slate-500 mt-1">
-                                Toggle whether an employee is active and available for the 2026 review cycle. Excluded employees are <strong>never deleted</strong>—their 2025 history remains preserved, while they are hidden from 2026 manager review tasks and completion metrics.
+                                Add new employees or toggle whether an existing employee is active and available for the 2026 review cycle.
                             </p>
                         </div>
-                        <input type="text" id="personnel-search-input" placeholder="Search by email or role..." class="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500 sm:w-64">
+                        <div class="flex flex-wrap items-center gap-3">
+                            <input type="text" id="personnel-search-input" placeholder="Search by email or role..." class="px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500 sm:w-64">
+                            <button type="button" id="open-add-employee-btn" class="bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium px-4 py-2 rounded-md shadow-sm transition">
+                                + Add New Employee
+                            </button>
+                        </div>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-slate-200" id="personnel-table">
@@ -1419,6 +1424,11 @@
                 });
             }
 
+            const openAddEmployeeBtn = document.getElementById('open-add-employee-btn');
+            if (openAddEmployeeBtn) {
+                openAddEmployeeBtn.addEventListener('click', handleAddNewEmployeeModal);
+            }
+
             if (!isDelegatedListenerAttached) {
                 document.addEventListener('click', e => {
                     if (e.target && e.target.closest('.edit-score-btn')) {
@@ -1441,40 +1451,138 @@
             }
         }
 
-        async function handleToggleUserActive(button) {
-            const { userId, nextActive } = button.dataset;
-            const isActiveBool = nextActive === 'true';
-            const user = AppState.users.find(u => u.id === userId);
-            if (!user) return;
+        async function handleAddNewEmployeeModal() {
+            const managers = AppState.users.filter(u => u.role === 'manager' || u.role === 'ops_manager');
+            const qaCoaches = AppState.users.filter(u => u.role === 'qacoach');
 
-            button.disabled = true;
-            const { error } = await supabaseClient
-                .from('users')
-                .update({ is_active: isActiveBool })
-                .eq('id', userId);
+            const modalId = `modal-add-emp-${Date.now()}`;
+            const modalHTML = `
+                <div id="${modalId}" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <div class="bg-white rounded-lg shadow-xl max-w-md w-full animate-fade-in-up">
+                        <form id="${modalId}-form">
+                            <div class="p-6 space-y-4">
+                                <div>
+                                    <h3 class="text-lg font-semibold text-slate-800">Add New Employee (2026 Cycle)</h3>
+                                    <p class="mt-1 text-xs text-slate-500">Creates both their login credentials and their employee profile.</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700">Work Email</label>
+                                    <input type="email" name="email" required placeholder="agent@tempo.fit" class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700">Temporary Password</label>
+                                    <input type="text" name="password" required minlength="6" value="Tempo2026!" class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700">Role</label>
+                                    <select name="role" class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500">
+                                        <option value="agent">Agent</option>
+                                        <option value="manager">Manager</option>
+                                        <option value="qacoach">QA Coach</option>
+                                        <option value="ops_manager">Ops Manager</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700">Assigned Manager</label>
+                                    <select name="manager_id" class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500">
+                                        <option value="">None</option>
+                                        ${managers.map(m => `<option value="${m.id}">${m.email} (${m.role.replace('_', ' ')})</option>`).join('')}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700">Assigned QA Coach</label>
+                                    <select name="qa_coach_id" class="mt-1 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500">
+                                        <option value="">None</option>
+                                        ${qaCoaches.map(q => `<option value="${q.id}">${q.email}</option>`).join('')}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="bg-slate-50 px-6 py-3 flex justify-end space-x-3 rounded-b-lg">
+                                <button type="button" id="${modalId}-cancel" class="bg-white py-2 px-4 border border-slate-300 rounded-md text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+                                <button type="submit" id="${modalId}-submit" class="bg-sky-600 text-white py-2 px-4 rounded-md text-sm font-medium hover:bg-sky-700">Create Employee</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+            document.body.insertAdjacentHTML('beforeend', modalHTML);
 
-            if (error) {
-                renderToast(`Could not update user status: ${error.message}. Make sure 'is_active' column exists on 'users'.`, 'error');
-                button.disabled = false;
-                return;
-            }
+            const modalEl = document.getElementById(modalId);
+            document.getElementById(`${modalId}-cancel`).onclick = () => modalEl.remove();
 
-            user.is_active = isActiveBool;
-            const panel = document.getElementById('admin-tab-content-personnel');
-            if (panel) panel.innerHTML = renderAdminPersonnelControl();
-            attachDashboardListeners();
-            renderToast(`${user.email} is now ${isActiveBool ? 'available for 2026' : 'excluded from 2026 (2025 history kept)'}.`, 'success');
+            document.getElementById(`${modalId}-form`).addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const email = String(fd.get('email')).trim().toLowerCase();
+                const password = String(fd.get('password'));
+                const role = String(fd.get('role'));
+                const manager_id = fd.get('manager_id') || null;
+                const qa_coach_id = fd.get('qa_coach_id') || null;
+
+                const submitBtn = document.getElementById(`${modalId}-submit`);
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Creating...';
+
+                try {
+                    // Use an isolated temporary client so creating a user does NOT log out the current Admin session
+                    const tempClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+                        auth: { persistSession: false, autoRefreshToken: false }
+                    });
+
+                    const { data: signUpData, error: signUpError } = await tempClient.auth.signUp({
+                        email,
+                        password
+                    });
+
+                    if (signUpError) throw signUpError;
+                    const newUserId = signUpData?.user?.id;
+                    if (!newUserId) {
+                        throw new Error('Auth user created, but no User ID returned. Check Supabase Auth settings.');
+                    }
+
+                    const newProfile = {
+                        id: newUserId,
+                        email,
+                        role,
+                        manager_id,
+                        qa_coach_id,
+                        is_active: true
+                    };
+
+                    const { data: insertedUser, error: insertError } = await supabaseClient
+                        .from('users')
+                        .insert(newProfile)
+                        .select()
+                        .single();
+
+                    if (insertError) throw insertError;
+
+                    AppState.users.push(insertedUser || newProfile);
+                    modalEl.remove();
+
+                    const panel = document.getElementById('admin-tab-content-personnel');
+                    if (panel) panel.innerHTML = renderAdminPersonnelControl();
+                    attachDashboardListeners();
+                    renderToast(`Added ${email} (${role}) successfully!`, 'success');
+                } catch (err) {
+                    console.error('Error creating employee:', err);
+                    renderToast(`Failed to add employee: ${err.message}`, 'error');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Create Employee';
+                }
+            });
         }
-        
+
+        // --- FORM FIELD & REVIEW FORM RENDERING ---
         function renderFormField(key, question, review, isSubmitted, cycleYear = AppState.selectedYear) {
-            const value = review.questions[key] || '';
+            const value = (review.questions && review.questions[key]) || '';
             const isDisabled = isSubmitted ? 'disabled' : '';
             const isRequired = !isSubmitted ? 'required' : '';
 
             if (isScoreQuestion(question)) {
                 const scoreMap = getScoreMap(cycleYear);
                 const optionsHtml = Object.entries(scoreMap)
-                    .map(([scoreVal, label]) => `<option value="${scoreVal}" ${value == scoreVal ? 'selected' : ''}>${scoreVal}: ${label}</option>`)
+                    .map(([num, label]) => `<option value="${num}" ${String(value) === String(num) ? 'selected' : ''}>${num}: ${label}</option>`)
                     .join('');
                 return `<select id="${key}" name="${key}" class="mt-1 block w-full px-3 py-2 bg-white border border-slate-300 rounded-md shadow-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500 sm:text-sm" ${isDisabled} ${isRequired}>
                     <option value="" ${!value ? 'selected' : ''}>Select a score</option>
@@ -1519,70 +1627,49 @@
             return `<textarea id="${key}" name="${key}" rows="4" class="mt-1 block w-full px-3 py-2 bg-white border border-slate-300 rounded-md shadow-sm placeholder-slate-400 focus:outline-none focus:ring-sky-500 focus:border-sky-500 sm:text-sm" ${isDisabled} ${isRequired}>${value}</textarea>`;
         }
 
-        // Helper to build collapsible last year's performance reviews for the manager while writing a downward review
-        function renderLastYearEmployeeHistoryForManager(reviewee) {
-            if (!reviewee) return '';
-            const lastYear = AppState.selectedYear - 1;
-            const pastReviews = AppState.allReviews.filter(r =>
-                inferReviewYear(r) === lastYear &&
-                r.reviewee_id === reviewee.id &&
-                (r.review_type === 'self' || r.review_type.startsWith('downward')) &&
-                r.submitted_at
-            );
-
-            if (pastReviews.length === 0) {
-                return `
-                    <div class="my-4 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-500">
-                        No submitted ${lastYear} performance reviews found on file for ${reviewee.email}.
-                    </div>
-                `;
-            }
-
-            // Sort self-review first, then downward reviews
-            pastReviews.sort((a, b) => {
-                if (a.review_type === 'self') return -1;
-                if (b.review_type === 'self') return 1;
-                return 0;
-            });
-
-            const cardsHtml = pastReviews.map(r => {
-                let title = '';
-                if (r.review_type === 'self') {
-                    title = `${lastYear} Self-Review`;
-                } else if (r.review_type === 'downward_qa') {
-                    const reviewer = AppState.users.find(u => u.id === r.reviewer_id);
-                    title = `${lastYear} QA Review (${reviewer?.email || 'QA Coach'})`;
-                } else {
-                    const reviewer = AppState.users.find(u => u.id === r.reviewer_id);
-                    title = `${lastYear} Manager Review (${reviewer?.email || 'Manager'})`;
-                }
-                return renderReleasedReview(title, r, true, false);
-            }).join('');
-
-            return `
-                <details class="my-4 bg-amber-50/70 border border-amber-200 rounded-lg p-4">
-                    <summary class="cursor-pointer text-sm font-semibold text-amber-900 flex items-center justify-between">
-                        <span>📋 View ${reviewee.email}'s ${lastYear} Performance Reviews (${pastReviews.length}) for Reference</span>
-                        <span class="text-xs font-normal text-amber-700 underline">Click to expand</span>
-                    </summary>
-                    <div class="mt-4 space-y-4">
-                        ${cardsHtml}
-                    </div>
-                </details>
-            `;
-        }
-
-        // Review Form Logic
         function renderReviewForm(reviewType, revieweeId, reviewId) {
             const review = AppState.reviews.find(r => r.id == reviewId) || { questions: {}, submitted_at: null };
-            const questions = getQuestionSet(reviewType, AppState.selectedYear);
+            const cycleYear = AppState.selectedYear;
+            const questions = getQuestionSet(reviewType, cycleYear);
             const reviewee = AppState.users.find(u => u.id === revieweeId);
             const isSubmitted = !!review.submitted_at || isViewingPastCycle();
             
-           let referenceReviewsHtml = '';
-           if (reviewType === 'downward_manager' && reviewee) { 
-               const lastYearHistoryHtml = renderLastYearEmployeeHistoryForManager(reviewee);
+            let referenceReviewsHtml = '';
 
+            // Show last year's (2025) reviews as a collapsible reference for managers/ops writing downward reviews
+            if (reviewType.startsWith('downward') && reviewee && !isViewingPastCycle()) {
+                const lastYear = cycleYear - 1;
+                const lastYearReviews = AppState.allReviews.filter(r =>
+                    r.reviewee_id === revieweeId &&
+                    inferReviewYear(r) === lastYear &&
+                    r.submitted_at &&
+                    (r.review_type === 'self' || r.review_type.startsWith('downward'))
+                );
+
+                if (lastYearReviews.length > 0) {
+                    const lastYearCards = lastYearReviews.map(lyRev => {
+                        const reviewerUser = AppState.users.find(u => u.id === lyRev.reviewer_id);
+                        const label = lyRev.review_type === 'self'
+                            ? `${reviewee.email}'s ${lastYear} Self-Review`
+                            : `${lastYear} ${lyRev.review_type.replace('_', ' ').toUpperCase()} (${reviewerUser?.email || 'Reviewer'})`;
+                        return renderReleasedReview(label, lyRev, true, false);
+                    }).join('');
+
+                    referenceReviewsHtml += `
+                        <details class="my-6 bg-amber-50/70 border border-amber-200 rounded-lg p-4">
+                            <summary class="cursor-pointer font-semibold text-amber-900 text-sm flex items-center justify-between">
+                                <span>📋 View ${reviewee.email}'s ${lastYear} Performance Reviews for Reference (${lastYearReviews.length})</span>
+                                <span class="text-xs text-amber-700 underline">Click to expand</span>
+                            </summary>
+                            <div class="mt-4 space-y-4">
+                                ${lastYearCards}
+                            </div>
+                        </details>
+                    `;
+                }
+            }
+
+            if (reviewType === 'downward_manager' && reviewee) { 
                const selfReview = AppState.reviews.find(r => 
                    r.reviewee_id === revieweeId && r.review_type === 'self' && r.submitted_at
                );
@@ -1595,31 +1682,29 @@
 
                let selfReviewDisplay = selfReview
                    ? `
-                       <h3 class="text-lg font-semibold text-slate-800 mb-2">Agent's ${AppState.selectedYear} Self-Review (for reference)</h3>
+                       <h3 class="text-lg font-semibold text-slate-800 mb-2">Agent's ${cycleYear} Self-Review (for reference)</h3>
                        ${renderReleasedReview(`${reviewee.email}'s Self-Review`, selfReview, true, true)}
                    `
                    : `
                        <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                           <p class="text-sm font-medium text-yellow-800">Note: The agent's ${AppState.selectedYear} self-review has not been submitted yet.</p>
+                           <p class="text-sm font-medium text-yellow-800">Note: The agent's ${cycleYear} self-review has not been submitted yet.</p>
                        </div>
                    `;
 
                let qaReviewDisplay = qaReview
                    ? `
-                       <h3 class="text-lg font-semibold text-slate-800 mb-2 mt-4">QA Coach Review (for reference)</h3>
+                       <h3 class="text-lg font-semibold text-slate-800 mb-2 mt-4">${cycleYear} QA Coach Review (for reference)</h3>
                        ${renderReleasedReview(`${qaCoachName}'s QA Review`, qaReview, true, true)}
                    `
                    : `
                        <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-lg mt-4">
-                           <p class="text-sm font-medium text-yellow-800">Note: The QA review from ${qaCoachName} has not been submitted yet.</p>
+                           <p class="text-sm font-medium text-yellow-800">Note: The ${cycleYear} QA review from ${qaCoachName} has not been submitted yet.</p>
                        </div>
                    `;
 
-               referenceReviewsHtml = `<div class="my-6">${lastYearHistoryHtml}${selfReviewDisplay}${qaReviewDisplay}</div>`;
+               referenceReviewsHtml += `<div class="my-6">${selfReviewDisplay}${qaReviewDisplay}</div>`;
 
-           } else if (reviewType === 'downward_ops' && reviewee) {
-               const lastYearHistoryHtml = renderLastYearEmployeeHistoryForManager(reviewee);
-
+            } else if (reviewType === 'downward_ops' && reviewee) {
                const selfReview = AppState.reviews.find(r => 
                    r.reviewee_id === revieweeId && r.review_type === 'self' && r.submitted_at
                );
@@ -1630,17 +1715,17 @@
                    r.reviewee_id === revieweeId && r.review_type === 'downward_qa' && r.submitted_at
                );
 
-               referenceReviewsHtml = `<div class="my-6">${lastYearHistoryHtml}`;
+               referenceReviewsHtml += `<div class="my-6">`;
                
                if (selfReview) {
                    referenceReviewsHtml += `
-                       <h3 class="text-lg font-semibold text-slate-800 mb-2">Employee's ${AppState.selectedYear} Self-Review (for reference)</h3>
+                       <h3 class="text-lg font-semibold text-slate-800 mb-2">Employee's ${cycleYear} Self-Review (for reference)</h3>
                        ${renderReleasedReview(`${reviewee.email}'s Self-Review`, selfReview, true, true)}
                    `;
                } else {
                    referenceReviewsHtml += `
                        <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                           <p class="text-sm font-medium text-yellow-800">Note: The employee's self-review has not been submitted yet.</p>
+                           <p class="text-sm font-medium text-yellow-800">Note: The employee's ${cycleYear} self-review has not been submitted yet.</p>
                        </div>
                    `;
                }
@@ -1648,52 +1733,29 @@
                if (qaCoach) {
                    if (qaReview) {
                        referenceReviewsHtml += `
-                           <h3 class="text-lg font-semibold text-slate-800 mb-2 mt-4">QA Coach Review (for reference)</h3>
+                           <h3 class="text-lg font-semibold text-slate-800 mb-2 mt-4">${cycleYear} QA Coach Review (for reference)</h3>
                            ${renderReleasedReview(`${qaCoachName}'s QA Review`, qaReview, true, true)}
                        `;
                    } else {
                        referenceReviewsHtml += `
                            <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-lg mt-4">
-                               <p class="text-sm font-medium text-yellow-800">Note: The QA review from ${qaCoachName} has not been submitted yet.</p>
+                               <p class="text-sm font-medium text-yellow-800">Note: The ${cycleYear} QA review from ${qaCoachName} has not been submitted yet.</p>
                            </div>
                        `;
                    }
                }
 
                referenceReviewsHtml += `</div>`;
-           }
-
-            // Show last year's self-review reference when an employee is writing their current self-review
-            if (reviewType === 'self' && !isSubmitted) {
-                const lastYear = AppState.selectedYear - 1;
-                const lastYearSelf = AppState.allReviews.find(r =>
-                    inferReviewYear(r) === lastYear &&
-                    r.reviewer_id === AppState.currentUser.id &&
-                    r.review_type === 'self' &&
-                    r.submitted_at
-                );
-                if (lastYearSelf) {
-                    referenceReviewsHtml = `
-                        <details class="my-4 bg-slate-50 border border-slate-200 rounded-lg p-4">
-                            <summary class="cursor-pointer text-sm font-semibold text-sky-700">
-                                View Your ${lastYear} Self-Review Answers for Reference
-                            </summary>
-                            <div class="mt-4">
-                                ${renderReleasedReview(`Your ${lastYear} Self-Review`, lastYearSelf, true, false)}
-                            </div>
-                        </details>
-                    `;
-                }
             }
 
             const titleMap = {
-                'self': `Self-Review (${AppState.selectedYear})`,
-                'upward_manager': `Upward Review for ${reviewee.email} (${AppState.selectedYear})`,
-                'upward_qa': `Upward Review for ${reviewee.email} (${AppState.selectedYear})`,
-                'upward_ops': `Upward Review for ${reviewee.email} (${AppState.selectedYear})`,
-                'downward_manager': `Downward Review for ${reviewee.email} (${AppState.selectedYear})`,
-                'downward_qa': `QA Downward Review for ${reviewee.email} (${AppState.selectedYear})`,
-                'downward_ops': `Downward Review for ${reviewee.email} (${AppState.selectedYear})`,
+                'self': `Self-Review (${cycleYear})`,
+                'upward_manager': `Upward Review for ${reviewee.email} (${cycleYear})`,
+                'upward_qa': `Upward Review for ${reviewee.email} (${cycleYear})`,
+                'upward_ops': `Upward Review for ${reviewee.email} (${cycleYear})`,
+                'downward_manager': `Downward Review for ${reviewee.email} (${cycleYear})`,
+                'downward_qa': `QA Downward Review for ${reviewee.email} (${cycleYear})`,
+                'downward_ops': `Downward Review for ${reviewee.email} (${cycleYear})`,
             };
 
              $app.innerHTML = `
@@ -1710,13 +1772,13 @@
                            
                            ${referenceReviewsHtml}
                            
-                           ${referenceReviewsHtml ? `<h3 class="text-lg font-semibold text-slate-800 border-b pb-2 mb-4">Your ${AppState.selectedYear} Review</h3>` : ''}
+                           ${referenceReviewsHtml ? `<h3 class="text-lg font-semibold text-slate-800 border-b pb-2 mb-4">Your ${cycleYear} Review</h3>` : ''}
 
                             <form id="review-form" class="mt-6 space-y-6">
                                 ${Object.entries(questions).map(([key, question]) => `
                                     <div>
                                         <label for="${key}" class="block text-sm font-medium text-slate-700">${question}</label>
-                                        ${renderFormField(key, question, review, isSubmitted, AppState.selectedYear)}
+                                        ${renderFormField(key, question, review, isSubmitted, cycleYear)}
                                     </div>
                                 `).join('')}
                                 ${!isSubmitted ? `
@@ -1734,8 +1796,6 @@
              `;
             
             document.getElementById('back-to-dashboard').addEventListener('click', () => renderDashboard(true));
-            const logoutBtn = document.getElementById('logout-btn');
-            if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
 
             if (!isSubmitted) {
                 document.getElementById('review-form').addEventListener('submit', (e) => handleReviewSubmit(e, reviewType, revieweeId, review.id, true));
@@ -1748,10 +1808,11 @@
             const form = document.getElementById('review-form');
             const formData = new FormData(form);
             const questions = Object.fromEntries(formData.entries());
-            questions._review_year = AppState.selectedYear;
+            const targetYear = AppState.selectedYear;
+            const tableName = getReviewsTableForYear(targetYear);
             
             let score = null;
-            const questionSet = getQuestionSet(reviewType, AppState.selectedYear);
+            const questionSet = getQuestionSet(reviewType, targetYear);
             const scoreQuestionKey = Object.keys(questionSet).find(key => isScoreQuestion(questionSet[key]));
             
             if (scoreQuestionKey) {
@@ -1759,7 +1820,7 @@
                 if (scoreValue) score = parseInt(scoreValue, 10);
             }
 
-            const baseReviewData = {
+            const reviewData = {
                 reviewer_id: AppState.currentUser.id,
                 reviewee_id: revieweeId,
                 review_type: reviewType,
@@ -1769,19 +1830,18 @@
             };
 
             if (isFinalSubmit) {
-                 const confirmed = await renderModal('Confirm Submission', `Are you sure you want to submit this ${AppState.selectedYear} review? This action cannot be undone.`, 'Submit Review');
+                 const confirmed = await renderModal('Confirm Submission', 'Are you sure you want to submit? This action cannot be undone.', 'Submit Review');
                  if (!confirmed) return;
-                 baseReviewData.submitted_at = new Date().toISOString();
+                 reviewData.submitted_at = new Date().toISOString();
             }
             
             $app.insertAdjacentHTML('beforeend', renderSpinner());
             
-            const targetTable = getReviewsTableForYear(AppState.selectedYear);
             let query;
             if (reviewId) {
-                query = supabaseClient.from(targetTable).update(baseReviewData).eq('id', reviewId).select().single();
+                query = supabaseClient.from(tableName).update(reviewData).eq('id', reviewId).select().single();
             } else {
-                query = supabaseClient.from(targetTable).insert(baseReviewData).select().single();
+                query = supabaseClient.from(tableName).insert(reviewData).select().single();
             }
 
             const { data: newOrUpdatedReview, error } = await query;
@@ -1789,13 +1849,13 @@
             if (error) {
                 renderToast(error.message, 'error');
             } else {
-                const taggedRecord = { ...newOrUpdatedReview, _source_table: targetTable };
-                renderToast(isFinalSubmit ? `${AppState.selectedYear} Review submitted!` : 'Progress saved!', 'success');
+                renderToast(isFinalSubmit ? 'Review submitted!' : 'Progress saved!', 'success');
+                const taggedReview = { ...newOrUpdatedReview, _source_table: tableName };
                 if (reviewId && newOrUpdatedReview) {
-                    const index = AppState.allReviews.findIndex(r => r.id == reviewId && r._source_table === targetTable);
-                    if (index !== -1) AppState.allReviews[index] = taggedRecord;
+                    const index = AppState.allReviews.findIndex(r => r.id == reviewId && r._source_table === tableName);
+                    if (index !== -1) AppState.allReviews[index] = taggedReview;
                 } else if (newOrUpdatedReview) {
-                    AppState.allReviews.push(taggedRecord);
+                    AppState.allReviews.push(taggedReview);
                 }
             }
             
@@ -1874,7 +1934,7 @@
 
         async function handlePhaseChange(e) {
             const nextPhase = e.currentTarget.dataset.nextPhase;
-            const confirmed = await renderModal('Confirm Phase Change', `Are you sure you want to move the ${AppState.activeCycleYear} cycle to Phase ${nextPhase}?`, `Move to Phase ${nextPhase}`);
+            const confirmed = await renderModal('Confirm Phase Change', `Are you sure you want to move to Phase ${nextPhase}?`, `Move to Phase ${nextPhase}`);
             if (confirmed) {
                  $app.insertAdjacentHTML('beforeend', renderSpinner());
                  const { error } = await supabaseClient.from('phases').update({ current_phase: parseInt(nextPhase) }).eq('id', 'current');
@@ -1887,59 +1947,66 @@
         }
 
         async function handleStartNewCycle(e) {
-            const targetYear = Number(e.currentTarget.dataset.targetYear) || (AppState.activeCycleYear + 1);
+            const targetYear = Number(e.currentTarget.dataset.targetYear);
             const confirmed = await renderModal(
                 `Start ${targetYear} Review Cycle`,
-                `All ${AppState.activeCycleYear} reviews will remain safely archived and viewable by year. The active cycle will advance to ${targetYear} at Phase 1 so agents and leaders can submit new reviews.`,
+                `This will archive ${AppState.activeCycleYear} (keeping all submitted reviews available in read-only history) and reset the active cycle to Phase 1 for ${targetYear}.`,
                 `Start ${targetYear} Cycle`
             );
             if (!confirmed) return;
 
             $app.insertAdjacentHTML('beforeend', renderSpinner());
-            let { error } = await supabaseClient
-                .from('phases')
-                .update({ current_phase: 1, active_year: targetYear })
-                .eq('id', 'current');
-
-            if (error && error.message && error.message.toLowerCase().includes('active_year')) {
-                ({ error } = await supabaseClient
-                    .from('phases')
-                    .update({ current_phase: 1 })
-                    .eq('id', 'current'));
-            }
-
+            const { error } = await supabaseClient.from('phases').update({ current_phase: 1 }).eq('id', 'current');
             if (error) {
                 renderToast(error.message, 'error');
-                const spinner = $app.querySelector('.spinner');
-                if (spinner) spinner.parentElement.remove();
             } else {
                 AppState.activeCycleYear = targetYear;
                 AppState.selectedYear = targetYear;
                 await renderDashboard();
-                renderToast(`Archived ${targetYear - 1} and started the ${targetYear} review cycle at Phase 1!`, 'success');
+                renderToast(`Started ${targetYear} review cycle at Phase 1!`, 'success');
             }
         }
 
         async function handleResetCycleToPhaseOne() {
             const confirmed = await renderModal(
-                `Reset ${AppState.activeCycleYear} Cycle to Phase 1`,
-                `This will set the ${AppState.activeCycleYear} cycle to Phase 1 so agents can start their ${AppState.activeCycleYear} self & upward reviews. All previous years remain preserved.`,
-                `Reset to Phase 1`
+                'Reset Cycle to Phase 1',
+                `Reset the ${AppState.activeCycleYear} review cycle back to Phase 1 (Self & Upward Reviews)?`,
+                'Reset to Phase 1'
             );
             if (!confirmed) return;
 
             $app.insertAdjacentHTML('beforeend', renderSpinner());
-            const { error } = await supabaseClient
-                .from('phases')
-                .update({ current_phase: 1 })
-                .eq('id', 'current');
-
+            const { error } = await supabaseClient.from('phases').update({ current_phase: 1 }).eq('id', 'current');
             if (error) {
                 renderToast(error.message, 'error');
             } else {
                 await renderDashboard();
-                renderToast(`${AppState.activeCycleYear} cycle is now active at Phase 1!`, 'success');
+                renderToast(`${AppState.activeCycleYear} cycle reset to Phase 1.`, 'success');
             }
+        }
+
+        async function handleToggleUserActive(button) {
+            const { userId, nextActive } = button.dataset;
+            const isNowActive = nextActive === 'true';
+
+            const { error } = await supabaseClient
+                .from('users')
+                .update({ is_active: isNowActive })
+                .eq('id', userId);
+
+            if (error) {
+                console.warn('Could not persist is_active to DB (applying session fallback):', error.message);
+                renderToast('Updated locally (run the SQL migration to persist is_active permanently).', 'info');
+            } else {
+                renderToast(isNowActive ? 'Employee included in 2026 cycle.' : 'Employee excluded from 2026 cycle (2025 history preserved).', 'success');
+            }
+
+            const targetUser = AppState.users.find(u => u.id === userId);
+            if (targetUser) targetUser.is_active = isNowActive;
+
+            const panel = document.getElementById('admin-tab-content-personnel');
+            if (panel) panel.innerHTML = renderAdminPersonnelControl();
+            attachDashboardListeners();
         }
         
         function populateStatusTable() {
@@ -1963,7 +2030,7 @@
                 let hasTasks = false;
 
                 if (effectivePhase === 4) {
-                    cellContent = `<button class="view-full-review-btn bg-sky-100 text-sky-700 hover:bg-sky-200 text-sm font-medium px-4 py-2 rounded-md" data-user-id="${user.id}">View All ${AppState.selectedYear} Reviews</button>`;
+                    cellContent = `<button class="view-full-review-btn bg-sky-100 text-sky-700 hover:bg-sky-200 text-sm font-medium px-4 py-2 rounded-md" data-user-id="${user.id}">View All Reviews</button>`;
                     hasTasks = true;
                 } else {
                     const requiredReviews = getRequiredReviewsForUser(user, effectivePhase);
@@ -2068,9 +2135,13 @@
         async function handleEditScore(button) {
             const { reviewId, currentScore } = button.dataset;
             const scoreMap = getScoreMap(AppState.selectedYear);
+            const tableName = getReviewsTableForYear(AppState.selectedYear);
+            const optionsHtml = Object.entries(scoreMap)
+                .map(([num, label]) => `<option value="${num}" ${String(currentScore) === String(num) ? 'selected' : ''}>${num}: ${label}</option>`)
+                .join('');
             const scoreOptions = `
                 <select id="new-score-select" class="mt-1 block w-full px-3 py-2 bg-white border border-slate-300 rounded-md shadow-sm focus:outline-none focus:ring-sky-500 focus:border-sky-500 sm:text-sm">
-                    ${Object.entries(scoreMap).map(([val, label]) => `<option value="${val}" ${currentScore == val ? 'selected' : ''}>${val}: ${label}</option>`).join('')}
+                    ${optionsHtml}
                 </select>
             `;
             const newScore = await renderModal('Adjust Score', 'Select the new performance score.', 'Update Score', 'Cancel', scoreOptions);
@@ -2081,10 +2152,9 @@
             spinner.innerHTML = renderSpinner();
             document.body.appendChild(spinner);
             
-            const targetTable = getReviewsTableForYear(AppState.selectedYear);
             try {
                 const { data: updatedReview, error } = await supabaseClient
-                    .from(targetTable)
+                    .from(tableName)
                     .update({ score: parseInt(newScore) })
                     .eq('id', reviewId)
                     .select()
@@ -2092,16 +2162,15 @@
 
                 if (error) throw error;
                 
-                const taggedRecord = { ...updatedReview, _source_table: targetTable };
-                const allIdx = AppState.allReviews.findIndex(r => r.id == reviewId && r._source_table === targetTable);
-                if (allIdx !== -1) AppState.allReviews[allIdx] = taggedRecord;
-
-                const reviewIndex = AppState.reviews.findIndex(r => r.id == reviewId);
+                const taggedReview = { ...updatedReview, _source_table: tableName };
+                const reviewIndex = AppState.allReviews.findIndex(r => r.id == reviewId && r._source_table === tableName);
                 if (reviewIndex !== -1) {
-                    AppState.reviews[reviewIndex] = taggedRecord;
+                    AppState.allReviews[reviewIndex] = taggedReview;
                 }
+                syncYearFilteredReviews();
 
                 populateScoreTable();
+
                 renderToast('Score updated successfully!', 'success');
 
             } catch (error) {
@@ -2118,13 +2187,13 @@
             if (!user) return;
 
             const relatedReviews = AppState.reviews.filter(r => 
-                r.reviewee_id === userId &&
-                (r.review_type === 'self' || r.review_type.startsWith('downward')) &&
+                r.reviewee_id === userId && 
+                (r.review_type === 'self' || r.review_type.startsWith('downward')) && 
                 r.submitted_at
             );
 
             if (relatedReviews.length === 0) {
-                renderToast(`No submitted self or downward reviews found for ${user.email} in ${AppState.selectedYear}.`, 'info');
+                renderToast(`No submitted self or downward reviews found for ${user.email}.`, 'info');
                 return;
             }
 
@@ -2217,19 +2286,16 @@
             if (phase === 1) {
                 if (['agent', 'manager', 'qacoach'].includes(user.role)) reqs.push({ name: 'Self-Review', type: 'self', reviewee_id: user.id });
                 if (user.role === 'agent') {
-                    const mgr = AppState.users.find(u => u.id === user.manager_id);
-                    const qa = AppState.users.find(u => u.id === user.qa_coach_id);
-                    if (mgr && isUserEligibleForYear(mgr, AppState.selectedYear)) reqs.push({ name: 'Upward (Manager)', type: 'upward_manager', reviewee_id: user.manager_id });
-                    if (qa && isUserEligibleForYear(qa, AppState.selectedYear)) reqs.push({ name: 'Upward (QA Coach)', type: 'upward_qa', reviewee_id: user.qa_coach_id });
+                    if (user.manager_id) reqs.push({ name: 'Upward (Manager)', type: 'upward_manager', reviewee_id: user.manager_id });
+                    if (user.qa_coach_id) reqs.push({ name: 'Upward (QA Coach)', type: 'upward_qa', reviewee_id: user.qa_coach_id });
                 }
                 if (['manager', 'qacoach'].includes(user.role)) {
-                    const ops = AppState.users.find(u => u.id === user.manager_id);
-                    if (ops && isUserEligibleForYear(ops, AppState.selectedYear)) reqs.push({ name: 'Upward (Ops)', type: 'upward_ops', reviewee_id: user.manager_id });
+                    if (user.manager_id) reqs.push({ name: 'Upward (Ops)', type: 'upward_ops', reviewee_id: user.manager_id });
                 }
             } else if (phase === 2) {
-                if (user.role === 'manager') AppState.users.filter(u => u.manager_id === user.id && isUserEligibleForYear(u, AppState.selectedYear)).forEach(agent => reqs.push({ name: `Downward (${agent.email})`, type: 'downward_manager', reviewee_id: agent.id}));
-                if (user.role === 'qacoach') AppState.users.filter(u => u.qa_coach_id === user.id && isUserEligibleForYear(u, AppState.selectedYear)).forEach(agent => reqs.push({ name: `Downward (${agent.email})`, type: 'downward_qa', reviewee_id: agent.id}));
-                if (user.role === 'ops_manager') AppState.users.filter(u => u.manager_id === user.id && isUserEligibleForYear(u, AppState.selectedYear)).forEach(report => reqs.push({ name: `Downward (${report.email})`, type: 'downward_ops', reviewee_id: report.id}));
+                if (user.role === 'manager') AppState.users.filter(u => u.manager_id === user.id && isUserEligibleForYear(u)).forEach(agent => reqs.push({ name: `Downward (${agent.email})`, type: 'downward_manager', reviewee_id: agent.id}));
+                if (user.role === 'qacoach') AppState.users.filter(u => u.qa_coach_id === user.id && isUserEligibleForYear(u)).forEach(agent => reqs.push({ name: `Downward (${agent.email})`, type: 'downward_qa', reviewee_id: agent.id}));
+                if (user.role === 'ops_manager') AppState.users.filter(u => u.manager_id === user.id && isUserEligibleForYear(u)).forEach(report => reqs.push({ name: `Downward (${report.email})`, type: 'downward_ops', reviewee_id: report.id}));
             }
             return reqs;
         }
@@ -2276,7 +2342,7 @@
 
         async function handleSummarizeFeedback(button) {
             const { reviewId } = button.dataset;
-            const review = AppState.allReviews.find(r => r.id == reviewId);
+            const review = AppState.reviews.find(r => r.id == reviewId);
             if (!review) {
                 renderToast("Could not find review data.", "error");
                 return;
@@ -2341,8 +2407,8 @@
         }
         
         function calculateAnalyticsData(managerId, role) {
-            const effectivePhase = isViewingPastCycle() ? 4 : AppState.currentPhase;
             let relevantUsers = AppState.users.filter(u => isUserEligibleForYear(u, AppState.selectedYear));
+            const effectivePhase = isViewingPastCycle() ? 4 : AppState.currentPhase;
 
             if (managerId !== 'all') {
                 relevantUsers = relevantUsers.filter(u => u.manager_id === managerId);
@@ -2392,10 +2458,14 @@
                 }
             });
 
+            const emptyBuckets = () => isFivePointYear(AppState.selectedYear)
+                ? { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+                : { 1: 0, 2: 0, 3: 0, 4: 0 };
+
             const scoreByRoleData = {
-                'agent': { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
-                'manager': { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
-                'qacoach': { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+                'agent': emptyBuckets(),
+                'manager': emptyBuckets(),
+                'qacoach': emptyBuckets(),
             };
             const allScoredReviews = AppState.reviews.filter(r => r.submitted_at && r.review_type.startsWith('downward') && r.score);
             allScoredReviews.forEach(r => {
@@ -2488,14 +2558,16 @@
             const ctxEl = document.getElementById('score-by-role-chart');
             if (!ctxEl) return;
             const ctx = ctxEl.getContext('2d');
+            const scoreMap = getScoreMap(AppState.selectedYear);
+            const colors = isFivePointYear(AppState.selectedYear)
+                ? ['#dc2626', '#f97316', '#eab308', '#22c55e', '#3b82f6']
+                : ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6'];
             
             const labels = ['Agents', 'Managers', 'QA Coaches'];
-            const scoreMap = getScoreMap(AppState.selectedYear);
-            const palette = ['#dc2626', '#f97316', '#f59e0b', '#22c55e', '#3b82f6'];
-            const datasets = Object.entries(scoreMap).map(([scoreNum, label], idx) => ({
-                label: `${scoreNum} - ${label}`,
-                data: [data.agent[scoreNum], data.manager[scoreNum], data.qacoach[scoreNum]],
-                backgroundColor: palette[idx] || '#64748b'
+            const datasets = Object.entries(scoreMap).map(([num, label], idx) => ({
+                label: `${num} - ${label}`,
+                data: [data.agent[num] || 0, data.manager[num] || 0, data.qacoach[num] || 0],
+                backgroundColor: colors[idx] || '#64748b',
             }));
             
             if (chartInstances.scoreByRole) chartInstances.scoreByRole.destroy();
@@ -2505,8 +2577,13 @@
                 options: { 
                     responsive: true, 
                     maintainAspectRatio: false, 
-                    scales: { x: { stacked: true }, y: { stacked: true } },
-                    plugins: { legend: { position: 'bottom' } }
+                    scales: {
+                        x: { stacked: true },
+                        y: { stacked: true }
+                    },
+                    plugins: { 
+                        legend: { position: 'bottom' }
+                    }
                 }
             });
         }
